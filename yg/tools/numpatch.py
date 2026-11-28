@@ -5,6 +5,8 @@ import struct, sys
 VT, VB, MT, OUT, KEY, COLS = sys.argv[1:7]; APPEND = '--append' in sys.argv
 def rows(f):
     L = [l.rstrip('\r\n').split('\t') for l in open(f, encoding='latin1')]
+    if KEY == '#':   # 순서대로 맞춤(이름 빈 줄도 행으로 침)
+        return L[0], [r + [''] * (len(L[0]) - len(r)) for r in L[1:] if any(r) and r[0] != 'Expansion']
     return L[0], [r + [''] * (len(L[0]) - len(r)) for r in L[1:] if r and r[0] and r[0] != 'Expansion']
 def num(s):
     try: return int(float(s))
@@ -37,13 +39,22 @@ for c in COLS.split(','):
     loc[c] = l
     print(c, l)
 mk = {}
-for r in mr: mk.setdefault(r[mh.index(KEY)], r)
+if KEY == '#':
+    for i, r in enumerate(mr): r.append(str(i)); mk[str(i)] = r
+    for i, r in enumerate(vr): r.append(str(i))
+    vh = vh + ['#']; mh = mh + ['#']
+else:
+    for r in mr: mk.setdefault(r[mh.index(KEY)], r)
 ch = 0
 def write(b, g, h):
     global ch
     for c, l in loc.items():
         if not l or l == 'ambig' or c not in h: continue
-        o, w, f = l; v = num(g[h.index(c)])
+        raw = g[h.index(c)].strip()
+        try: float(raw)
+        except ValueError:
+            if raw: continue   # 글자 값(스킬 이름 등)은 건드리지 않음
+        o, w, f = l; v = num(raw)
         lo, hi = (-(1 << (8 * w - 1)), (1 << (8 * w - 1)) - 1) if f == FM[w] else (0, (1 << (8 * w)) - 1)
         v = max(lo, min(hi, v))
         if struct.unpack_from(f, b, o)[0] != v: struct.pack_into(f, b, o, v); ch += 1
