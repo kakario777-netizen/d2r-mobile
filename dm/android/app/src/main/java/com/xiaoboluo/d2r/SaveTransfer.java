@@ -71,7 +71,9 @@ final class SaveTransfer {
 
     // game = Download/S2X/D2R Mobile/，save = files/save，stamp = 日期-时间（如 20261101-153000）；没有记号时返回空表
     // game = Download/S2X/D2R Mobile/, save = files/save, stamp = date-time (e.g. 20261101-153000); returns an empty list without markers
-    static List<Result> run(File game, File save, String stamp) {
+    static List<Result> run(File game, File save, String stamp) { return run(game, save, stamp, true); }
+    // 엽굵 모드판: doImport = false 면 save-import 는 건너뜀(이미 가져온 그대로라 매번 "이미 있음" 알림이 뜨지 않게)
+    static List<Result> run(File game, File save, String stamp, boolean doImport) {
         List<Result> out = new ArrayList<>();
         File marker = new File(game, EXPORT_MARKER);
         if (marker.exists()) {
@@ -82,7 +84,7 @@ final class SaveTransfer {
             } catch (IOException e) { out.add(new Result(FAILED, reason(e))); }
         }
         File in = new File(game, IMPORT_DIR);
-        if (in.isDirectory()) {
+        if (doImport && in.isDirectory()) {
             try {
                 File root = savesRoot(in);
                 if (root == null) {

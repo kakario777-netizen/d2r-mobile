@@ -311,13 +311,50 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
     // 存档导出 / 导入（SaveTransfer）：游戏文件夹里放了 export 记号或 save-import 文件夹时，在原生库加载之前、每个进程做一次，结果用一条提示告诉玩家
     // Save export / import (SaveTransfer): with an export marker or a save-import folder in the game folder, done once per process before the native
     // library loads, and the result is told to the player in a toast
+    private static final String YG_SAVE_FMT = "9";
+    private static final String YG_TESTKIT = "r01:2:1,r02:2:1,r03:2:1,r04:2:1,r05:2:1,r06:2:1,r07:2:1,r08:2:1,r09:2:1,r10:2:1,r11:2:1,r12:2:1,r13:2:1,r14:2:1,r15:2:1,r16:2:1,r17:2:1,r18:2:1,r19:2:1,r20:2:1,r21:2:1,r22:2:1,r23:2:1,r24:2:1,r25:2:1,r26:2:1,r27:2:1,r28:2:1,r29:2:1,r30:2:1,r31:2:1,r32:2:1,r33:2:1,r07:2:3,r08:2:3,r09:2:3,r10:2:3,r11:2:3,box:2:1,gpv:2:3,gpy:2:3,gpb:2:3,gpr:2:3,gpg:2:3,gpw:2:3,skz:2:3,lrg:2:3,brs:2:3,lsd:2:3,hlm:2:3,ibk:2:1,tbk:2:1,rin:7:2,amu:7:2,cap:7:1,lrg:5:1,amu:5:1,rin:4:2,lsd:6:1@60";   // 룬 전부 + 자주 쓰는 룬 여분, 큐브, 완벽한 보석, 소켓용 기본템, 유니크·세트·마법·레어   // 엽굵 데이터 9: 능력치 저장 칸 크기 변경
+    // save-import 폴더 내용 요약(이름·크기·시각). 지난번과 같으면 다시 가져오지 않는다
+    private static String importStamp(File dir) {
+        if (!dir.isDirectory()) return null;
+        StringBuilder sb = new StringBuilder(); stampTree(dir, "", sb); return sb.toString();
+    }
+    private static void stampTree(File f, String rel, StringBuilder sb) {
+        File[] l = f.listFiles(); if (l == null) return;
+        java.util.Arrays.sort(l);
+        for (File c : l) {
+            String r = rel + "/" + c.getName();
+            if (c.isDirectory()) stampTree(c, r, sb); else sb.append(r).append(':').append(c.length()).append(':').append(c.lastModified()).append('\n');
+        }
+    }
+    private static String readSmall(File f) {
+        try { return new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8); } catch (IOException e) { return null; }
+    }
+    private static void writeSmall(File f, String s) {
+        try { java.nio.file.Files.write(f.toPath(), s.getBytes(java.nio.charset.StandardCharsets.UTF_8)); } catch (IOException ignored) {}
+    }
+
     private void transferSaves(File game) {
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
         // 엽굵 모드판: 엽굵 세이브(save_yg)는 Download/S2X/D2R Mobile/yg/ 폴더의 export 표시·save-import 폴더로 내보내고 가져온다
-        java.util.List<SaveTransfer.Result> all = new java.util.ArrayList<>(SaveTransfer.run(game, new File(getFilesDir(), "save"), stamp));
+        // 엽굵 세이브 저장 방식이 바뀌면(YG_SAVE_FMT) 깨진 엽굵 세이브를 지우고 다시 가져오게 함
+        File sy = new File(getFilesDir(), "save_yg"), fmt = new File(getFilesDir(), "save_yg.fmt");
+        if (!YG_SAVE_FMT.equals(readSmall(fmt))) {
+            File[] l = sy.isDirectory() ? sy.listFiles() : null; boolean had = l != null && l.length > 0;
+            try { if (l != null) for (File c : l) deleteTree(c); } catch (IOException ignored) {}
+            new File(getFilesDir(), "import_seen_yg").delete(); writeSmall(fmt, YG_SAVE_FMT);
+            if (had) Toast.makeText(this, "엽굵 세이브 저장 방식이 바뀌어 예전 엽굵 세이브를 지웠어요", Toast.LENGTH_LONG).show();
+        }
+        File main = new File(getFilesDir(), "import_seen"), seenYg = new File(getFilesDir(), "import_seen_yg");
+        String st = importStamp(new File(game, SaveTransfer.IMPORT_DIR));
+        java.util.List<SaveTransfer.Result> all = new java.util.ArrayList<>(SaveTransfer.run(game, new File(getFilesDir(), "save"), stamp, st == null || !st.equals(readSmall(main))));
+        if (st != null) writeSmall(main, st);
         File ygGame = new File(game, "yg");
         java.util.List<SaveTransfer.Result> yg = new java.util.ArrayList<>();
-        if (ygGame.isDirectory()) { File sy = new File(getFilesDir(), "save_yg"); sy.mkdirs(); yg = SaveTransfer.run(ygGame, sy, stamp); }
+        if (ygGame.isDirectory()) {
+            sy.mkdirs(); String sty = importStamp(new File(ygGame, SaveTransfer.IMPORT_DIR));
+            yg = SaveTransfer.run(ygGame, sy, stamp, sty == null || !sty.equals(readSmall(seenYg)));
+            if (sty != null) writeSmall(seenYg, sty);
+        }
         all.addAll(yg);
         int nMain = all.size() - yg.size(), idx = 0;
         for (SaveTransfer.Result r : all) {
@@ -365,6 +402,9 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
                         Os.setenv("DM_YG", "1", true);
                         Os.setenv("DM_SAVE", save.getAbsolutePath(), true);
                         if (which == 2) Os.setenv("DM_YGDROP", "1", true); else Os.unsetenv("DM_YGDROP");
+                        // 테스트 꾸러미: Download/S2X/D2R Mobile/yg/testkit 이 있으면 게임에 들어갈 때 발밑에 테스트용 아이템을 깔아 줌
+                        File kit = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "S2X/D2R Mobile/yg/testkit");
+                        if (kit.exists()) Os.setenv("DM_TEST_GIVE", YG_TESTKIT, true); else Os.unsetenv("DM_TEST_GIVE");
                     } else {
                         Os.unsetenv("DM_YG");
                         Os.unsetenv("DM_YGDROP");
