@@ -40,6 +40,7 @@ def enc(h, r):
         if pv is None: pv = S.get(par.lower())   # 스킬 이름 파라미터 -> 스킬 번호
         if pv is None: continue
         struct.pack_into('<iiii', b, 116 + 16 * j, P[c], pv, num(g['T1Min%d' % i]), num(g['T1Max%d' % i])); j += 1
+    if g['complete'] and j == 0: return None   # 속성이 하나도 안 남으면(모드 전용 속성뿐, 예: 룬 역순 빼기) 넣지 않음
     for k2 in range(j, 7): struct.pack_into('<i', b, 116 + 16 * k2, -1)
     return bytes(b)
 van = open(BIN, 'rb').read(); vn = struct.unpack_from('<I', van)[0]
