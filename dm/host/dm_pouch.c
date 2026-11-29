@@ -65,7 +65,12 @@ int dm_request_save(void); void dm_vault_request_deposit(uint32_t item_id); int 
 
 static uint8_t *B;
 static uint64_t cli_player(void) { return ((uint64_t (*)(uint32_t))(B + 0x45f9d0))(*(uint32_t *)(B + 0x2d20e4c)); }
-static int is_rune_gem(uint64_t it) { int (*is)(uint64_t, int) = (int (*)(uint64_t, int))(B + 0x574bc0); return is(it, T_RUNE) || is(it, T_GEM); }
+static int is_rune_gem(uint64_t it) { int (*is)(uint64_t, int) = (int (*)(uint64_t, int))(B + 0x574bc0);
+    if (is(it, T_GEM)) return 1;
+    if (!is(it, T_RUNE)) return 0;
+    // 엽굵 모드판: 고급 창고 룬 페이지는 원래 룬 1~33번 칸만 있어서, 엽굵 전용 룬(c01~, 34번~)은 주머니·창고로 옮기지 않고 가방에 그대로 둠
+    uint32_t c = ((uint32_t (*)(uint64_t))(B + 0x570260))(it); const char *k = (const char *)&c;
+    return k[0] == 'r' && k[1] >= '0' && k[1] <= '9' && k[2] >= '0' && k[2] <= '9' && (k[1] - '0') * 10 + (k[2] - '0') <= 33; }
 // 材料页（原版高级仓库第三页，每种一个固定格）收的东西里，一键存放管这些：三把钥匙、三件器官、四种精华、赦免之证、世界之石碎片、五种超级先祖召唤材料（ua1–ua5）。
 // 不收两种回复药剂 rvs / rvl（腰带和自动补药的货）。只在点「存放」时收：不自动捡、捡进背包也不自动收（符文 / 宝石才那样）
 // Of the things the materials page (the third page of the original advanced stash, one fixed cell per kind) accepts, one-tap deposit handles these: the three keys, the three organs, the four essences, Token of Absolution, Worldstone Shard, and the five uber ancient summoning materials (ua1–ua5).
