@@ -404,7 +404,11 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
                         if (which == 2) Os.setenv("DM_YGDROP", "1", true); else Os.unsetenv("DM_YGDROP");
                         // 테스트 꾸러미: Download/S2X/D2R Mobile/yg/testkit 이 있으면 게임에 들어갈 때 발밑에 테스트용 아이템을 깔아 줌
                         File kit = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "S2X/D2R Mobile/yg/testkit");
-                        if (kit.exists()) Os.setenv("DM_TEST_GIVE", YG_TESTKIT, true); else Os.unsetenv("DM_TEST_GIVE");
+                        if (kit.isFile()) {   // 파일 첫 줄이 꾸러미 목록(예: hlm:2:1:2,r01:2:2@60)이면 그걸 쓰고, 아니면 기본 꾸러미
+                            String spec = YG_TESTKIT, s = readSmall(kit);
+                            if (s != null) { String l = s.split("\\r?\\n", 2)[0].trim(); if (l.matches("[a-z0-9 ]{3,4}:[0-9].*")) spec = l; }
+                            Os.setenv("DM_TEST_GIVE", spec, true);
+                        } else if (kit.exists()) Os.setenv("DM_TEST_GIVE", YG_TESTKIT, true); else Os.unsetenv("DM_TEST_GIVE");
                     } else {
                         Os.unsetenv("DM_YG");
                         Os.unsetenv("DM_YGDROP");
