@@ -312,7 +312,7 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
     // Save export / import (SaveTransfer): with an export marker or a save-import folder in the game folder, done once per process before the native
     // library loads, and the result is told to the player in a toast
     private static final String YG_SAVE_FMT = "9";
-    private static final String YG_TESTKIT = "r01:2:1,r02:2:1,r03:2:1,r04:2:1,r05:2:1,r06:2:1,r07:2:1,r08:2:1,r09:2:1,r10:2:1,r11:2:1,r12:2:1,r13:2:1,r14:2:1,r15:2:1,r16:2:1,r17:2:1,r18:2:1,r19:2:1,r20:2:1,r21:2:1,r22:2:1,r23:2:1,r24:2:1,r25:2:1,r26:2:1,r27:2:1,r28:2:1,r29:2:1,r30:2:1,r31:2:1,r32:2:1,r33:2:1,r07:2:3,r08:2:3,r09:2:3,r10:2:3,r11:2:3,box:2:1,gpv:2:3,gpy:2:3,gpb:2:3,gpr:2:3,gpg:2:3,gpw:2:3,skz:2:3,lrg:2:3,brs:2:3,lsd:2:3,hlm:2:3,ibk:2:1,tbk:2:1,rin:7:2,amu:7:2,cap:7:1,lrg:5:1,amu:5:1,rin:4:2,lsd:6:1@60";   // 룬 전부 + 자주 쓰는 룬 여분, 큐브, 완벽한 보석, 소켓용 기본템, 유니크·세트·마법·레어   // 엽굵 데이터 9: 능력치 저장 칸 크기 변경
+    private static final String YG_TESTKIT = "hlm:2:1:2,lrg:2:1:3,lsd:2:1:2,brs:2:1:2,r01:2:2,r05:2:2,r03:2:1,r07:2:2,r08:2:1,r09:2:1@60";   // 소켓 뚫린 투구(2)·방패(3)·장검(2)·갑옷(2) + 룬워드 4개에 필요한 룬만
     // save-import 폴더 내용 요약(이름·크기·시각). 지난번과 같으면 다시 가져오지 않는다
     private static String importStamp(File dir) {
         if (!dir.isDirectory()) return null;
