@@ -2218,13 +2218,15 @@ static void ui_trove_tabs_pump(module_t *m, uint64_t root, uint64_t fr) {
     if (have != 3 || x1 <= x0) return; int tw = x1 - x0;
     for (uint64_t i = 0; ch && i < n && i < 64; i++) { uint64_t c = *(uint64_t *)(ch + 8 * i); const char *cn = c ? (const char *)*(uint64_t *)(c + 8) : NULL; if (!cn) continue;
         size_t l = strlen(cn); if (!l || cn[l - 1] < '0' || cn[l - 1] > '9' || (l > 1 && cn[l - 2] >= '0' && cn[l - 2] <= '9')) continue; int k = cn[l - 1] - '0';
-        if (k == 3 || k == 4) mv_offset(MV_TROVE, c, 1, 6000, 0); else if (k == 5) mv_offset(MV_TROVE, c, 0, -2 * tw, 0); }
+        // 엽굵 모드판: 룬 탭(4)은 엽굵 룬 페이지로 살려 두고 보물상자 바로 뒤로 당김, 재료 탭(3)만 숨김
+        if (getenv("DM_YG")) { if (k == 3) mv_offset(MV_TROVE, c, 1, 6000, 0); else if (k == 4 || k == 5) mv_offset(MV_TROVE, c, 0, -tw, 0); }
+        else if (k == 3 || k == 4) mv_offset(MV_TROVE, c, 1, 6000, 0); else if (k == 5) mv_offset(MV_TROVE, c, 0, -2 * tw, 0); }
     static int last = -1; int sel = TAB_SEL(tabs);
     // 翻页箭头（我们插回的 TouchStashLeft / Right）只有个人页、共享页用得着：珍宝匣和编年史页上挪出屏（原先一直画着，落在珍宝匣底带的石面上）
     // The paging arrows (TouchStashLeft / Right, which we put back) are only needed on the personal and shared tabs: on the Trove and Chronicle tabs they are moved off screen (they used to be drawn always, landing on the stone face of the Trove bottom band)
     for (int k = 0; k < 2; k++) { uint64_t t = ui_find(bk, k ? "TouchStashRight" : "TouchStashLeft", 0); static int32_t ox[2] = { INT32_MIN, INT32_MIN }; if (!t) continue;
         int32_t x = *(int32_t *)(t + 0x70); if (x < 50000) ox[k] = x; if (ox[k] != INT32_MIN) ui_move_ours(t, sel >= 2 ? 99999 : ox[k]); }
-    if (sel == 3 || sel == 4) { int to = last >= 5 ? 2 : 5; ((void (*)(uint64_t, int, int))(m->base + 0xad9b80))(tabs, to, 0); LOG("珍宝匣页签：落在第 %d 个（空页，上一个是第 %d 个）→ 改选第 %d 个，现为 %d", sel, last, to, TAB_SEL(tabs)); last = TAB_SEL(tabs); }
+    if (sel == 3 || (sel == 4 && !getenv("DM_YG"))) { int to = last >= 4 ? 2 : (getenv("DM_YG") ? 4 : 5); ((void (*)(uint64_t, int, int))(m->base + 0xad9b80))(tabs, to, 0); LOG("珍宝匣页签：落在第 %d 个（空页，上一个是第 %d 个）→ 改选第 %d 个，现为 %d", sel, last, to, TAB_SEL(tabs)); last = TAB_SEL(tabs); }
     else last = sel;
 }
 // NPC 对话菜单（交谈 / 交易…，NpcDialogPanel）跟着 NPC 摆：位置是经典坐标（800×600 基准，面板 +0x220 / +0x224，y 再减 +0x228），游戏每帧由 main+0x3dab64 经 main+0x45b260
