@@ -44,19 +44,25 @@ def tidx(t, depth=0):
     T[t] = tn + len(newtypes); newtypes.append(bytes(b))
     x = list(tr[[r[th.index('Code')] for r in tr].index('misc')]); x[th.index('Code')] = t; x[0] = MT[t][0]; x[th.index('Equiv1')] = {v: k for k, v in T.items()}[base]
     trows.append(x); return T[t]
+for t_ in os.environ.get('YG_EXTRA_TYPES', '').split(','):   # 큐브가 종류로 쓰는 모드 종류(무작위 인형 등)
+    if t_: tidx(t_)
 newmisc = []; newgem = []; txtrows = []
 for k, c in enumerate(codes):
     g = dict(zip(mh, mm[c])); ty = g['type']
     if ty in RUNE: tc = 'r%02d' % (num(c[1:]) if c[0] == 'c' else ((num(c[1:]) - 34) % 33) + 1); tt = T['rune']
     else:
         tt = tidx(ty)
-        tc = INV.get(g['invfile']) or ('r%02d' % num(c[1:]) if ty == 'runx' and 1 <= num(c[1:]) <= 33 else 'gpw')
+        # 그림 고르기: 도감·가방·책 → 퀘스트 책(기술의 책), 인형·포켓몬·카드 → 작은 부적, 몬스터볼 → 칼림의 눈(구슬), a계열 룬 → 같은 번호 룬, 나머지 → 완벽한 다이아
+        nm = (g['name'] + ' ' + g['invfile']).lower()
+        tc = INV.get(g['invfile']) or ('r%02d' % num(c[1:]) if ty == 'runx' and 1 <= num(c[1:]) <= 33 else
+             'ass' if ty in ('dolb', 'pokm') or any(w in nm for w in ('dex', 'book', 'bag')) else
+             'qey' if ty == 'pokb' else 'cm1' if ty in ('dols', 'card', 'pokt', 'poks', 'pokd', 'dola', 'dolk') or ty.startswith('pok') else 'gpw')
     tc = tc if tc in vcodes else 'gpw'
     b = bytearray(mrec[vcodes.index(tc)])
     b[128:132] = (c + '    ').encode()[:4]; b[144:148] = (c + '    ').encode()[:4]
     struct.pack_into('<H', b, 252, SID.get(g['namestr'] or c, SID.get(c, struct.unpack_from('<H', b, 252)[0])))
     b[268] = min(255, num(g['rarity'])); b[269] = min(255, num(g['level'])); b[335] = min(255, num(g['levelreq']))
-    struct.pack_into('<i', b, 232, num(g['cost'], 1)); struct.pack_into('<HH', b, 302, tt, 0)
+    struct.pack_into('<i', b, 232, num(g['cost'], 1)); struct.pack_into('<HH', b, 302, tt, tidx(g['type2']) if ty not in RUNE and g['type2'] else 0)
     newmisc.append(bytes(b))
     if ty in RUNE:
         G = Gm.get(c); gb = bytearray(gtpl)
@@ -70,7 +76,7 @@ for k, c in enumerate(codes):
                     pc = gg['%sMod%dCode' % (part, m + 1)].lower()
                     struct.pack_into('<iiii', gb, 48 + 48 * s + 16 * m, P.get(pc, -1), num(gg['%sMod%dParam' % (part, m + 1)]), num(gg['%sMod%dMin' % (part, m + 1)]), num(gg['%sMod%dMax' % (part, m + 1)]))
         newgem.append(bytes(gb))
-    t = vr[vcodes.index(tc)][:]; t[vh.index('code')] = c; t[vh.index('name')] = g['name']; t[vh.index('type')] = 'rune' if ty in RUNE else ty
+    t = vr[vcodes.index(tc)][:]; t[vh.index('code')] = c; t[vh.index('name')] = g['name']; t[vh.index('type')] = 'rune' if ty in RUNE else ty; t[vh.index('type2')] = '' if ty in RUNE else g['type2']
     txtrows.append(t)
 open(OUT + '/misc.bin', 'wb').write(struct.pack('<I', mn + len(newmisc)) + b''.join(mrec + newmisc))
 open(OUT + '/gems.bin', 'wb').write(struct.pack('<I', gn + len(newgem)) + b''.join(grec + newgem))

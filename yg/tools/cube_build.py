@@ -56,6 +56,7 @@ def enc_out(g, pre, rowi):
     elif code in U and U[code][1] in I: ty, fl, item, uid, q = 0xfc, 8, I[U[code][1]], U[code][0], U[code][2]
     else: raise Bad('out ' + code)
     pres = []; sufs = []
+    p = [p[0]] + [('qty=' + p[i + 1] if x == 'qty' and i + 1 < len(p) and p[i + 1].isdigit() else x) for i, x in enumerate(p[1:], 1) if not (x.isdigit() and p[i - 1] == 'qty')]   # "qty,5" 같은 표기도 받음
     for x in p[1:]:
         k, _, v = x.partition('=')
         if k in Q: q = Q[k]
@@ -76,7 +77,7 @@ def enc_out(g, pre, rowi):
     for m in range(1, 6):
         c = g['%smod %d' % (k0, m)]
         if not c: continue
-        if c not in P: raise Bad('prop ' + c)
+        if c not in P: continue   # 엽굵 PC 전용 속성(도감 개수 등)은 빼고 나머지 속성만 붙임
         par = g['%smod %d param' % (k0, m)]
         pv = num(par, None) if par else 0
         if pv is None: pv = S.get(par.lower())

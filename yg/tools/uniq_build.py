@@ -70,10 +70,15 @@ for i, r in enumerate(vr):
         try: e = enc(mh, m, vrec[i], lambda s: s in GFX); ch += e != vrec[i]
         except Bad: e = None
     out.append(e or vrec[i])
-vk = {r[0] for r in vr}; add = skip = 0
+vk = {r[0] for r in vr}; add = skip = 0; added = []
 for r in mr:
     if r[0] in vk: continue
-    try: out.append(enc(mh, r, blank(), lambda s: s in GFX)); add += 1
+    try: out.append(enc(mh, r, blank(), lambda s: s in GFX)); add += 1; added.append(r)
     except Bad: skip += 1
 open(OUT, 'wb').write(struct.pack('<I', len(out)) + b''.join(out))
+import os
+if os.environ.get('YG_UNIQ_TXT'):   # 큐브 변환기가 새 유니크 이름 → 번호를 알 수 있게 확장 txt(원본 + 추가된 줄, 같은 순서)
+    with open(os.environ['YG_UNIQ_TXT'], 'w', encoding='latin1', newline='') as w:
+        w.write(open(VAN + '/uniqueitems.txt', encoding='latin1', newline='').read().rstrip('\r\n') + '\r\n')
+        for r in added: w.write('\t'.join(r[mh.index(c)] if c in mh else '' for c in vh) + '\r\n')
 print('원본 유니크 수치 변경', ch, '추가', add, '못넣음', skip, '총', len(out))
