@@ -62,6 +62,7 @@ for k, c in enumerate(codes):
     b[128:132] = (c + '    ').encode()[:4]; b[144:148] = (c + '    ').encode()[:4]
     struct.pack_into('<H', b, 252, SID.get(g['namestr'] or c, SID.get(c, struct.unpack_from('<H', b, 252)[0])))
     b[268] = min(255, num(g['rarity'])); b[269] = min(255, num(g['level'])); b[335] = min(255, num(g['levelreq']))
+    b[337] = b[338] = 19 if ty in RUNE else 17   # 색 변환: 엽굵 룬 = 주황, 그 밖의 엽굵 아이템 = 연보라 (원래 아이템과 한눈에 구분)
     struct.pack_into('<i', b, 232, num(g['cost'], 1)); struct.pack_into('<HH', b, 302, tt, tidx(g['type2']) if ty not in RUNE and g['type2'] else 0)
     newmisc.append(bytes(b))
     if ty in RUNE:

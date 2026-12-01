@@ -23,7 +23,7 @@ def locate(col, rowsv, recs, sz):
         hits = [o for o in range(sz - w + 1) if all(struct.unpack_from(f, b, o)[0] == v for v, b in zip(vals, recs))]
         if len(hits) == 1: return (hits[0], f)
     return None
-NUMC = [c for c in mh if c in vh and any(c.startswith(p) for p in ('Level', 'Exp', 'Res', 'minHP', 'maxHP', 'MinHP', 'MaxHP', 'AC', 'A1M', 'A2M', 'A1TH', 'A2TH', 'ToBlock', 'TransLvl', 'Velocity', 'Run', 'MinGrp', 'MaxGrp', 'PartyMin', 'PartyMax'))]
+NUMC = [c for c in mh if c in vh and any(c.startswith(p) for p in ('Level', 'Exp', 'Res', 'minHP', 'maxHP', 'MinHP', 'MaxHP', 'AC', 'A1M', 'A2M', 'A1TH', 'A2TH', 'ToBlock', 'Velocity', 'Run', 'MinGrp', 'MaxGrp', 'PartyMin', 'PartyMax'))]
 LOC = {c: locate(c, vr, VB, SZ) for c in NUMC}; LOC = {c: l for c, l in LOC.items() if l}
 # 드랍표
 d = open(TCBIN, 'rb').read(); tn = struct.unpack_from('<I', d)[0]; TC = {}
@@ -32,7 +32,7 @@ G = ['TreasureClass', 'TreasureClassChamp', 'TreasureClassUnique', 'TreasureClas
 TCC = [(c, 192 + 2 * k) for k, c in enumerate(G)] + [(c + '(N)', 208 + 2 * k) for k, c in enumerate(G)] + [(c + '(H)', 224 + 2 * k) for k, c in enumerate(G)]
 # 이름 문자열(모드 monsters.json: 새 키는 뒤에 추가)
 sv = json.load(open('/tmp/ygv/files/monsters.json', encoding='utf-8-sig')) if __import__('os').path.exists('/tmp/ygv/files/monsters.json') else None
-mstr = json.load(open('/tmp/ymod/x/data/local/lng/strings/monsters.json', encoding='utf-8-sig'))
+mstr = json.load(open('/tmp/ygv/files/monsters.json', encoding='utf-8-sig'))   # 병합본(신규 몬스터 색 이름 yg_<Id> 포함)
 if sv is None:
     import os
     vs = None
@@ -52,7 +52,8 @@ for k, r in enumerate(new):
     b = bytearray(CUR[t])
     struct.pack_into('<H', b, 0, n + k); b[2:50] = bytes(48); nm = r[0].encode('latin1')[:47]; b[2:2 + len(nm)] = nm
     struct.pack_into('<HH', b, 50, ALL.get(g['BaseId'], t), ALL.get(g['NextInClass'], 0xffff) if g['NextInClass'] else 0xffff)
-    if g['NameStr'] in SID: struct.pack_into('<H', b, 54, SID[g['NameStr']])
+    nk = 'yg_' + r[0] if 'yg_' + r[0] in SID else g['NameStr']   # 원래 몬스터 이름을 쓰는 신규 몬스터는 색 입힌 이름표로
+    if nk in SID: struct.pack_into('<H', b, 54, SID[nk])
     if g['MonStatsEx'] in I2: struct.pack_into('<H', b, 76, I2[g['MonStatsEx']])
     for c, (o, f) in LOC.items():
         raw = g[c].strip()
@@ -61,6 +62,7 @@ for k, r in enumerate(new):
             if raw: continue
         v = num(raw); w = struct.calcsize(f); lo, hi = ((-(1 << (8 * w - 1)), (1 << (8 * w - 1)) - 1) if f.islower() or f in ('<i', '<h', '<b') else (0, (1 << (8 * w)) - 1))
         struct.pack_into(f, b, o, max(lo, min(hi, v)))
+    b[136] = 7   # 색 변환 단계: 엽굵 신규 몬스터는 원래 몬스터와 다른 색으로
     for c, o in TCC:
         if g.get(c) in TC: struct.pack_into('<H', b, o, TC[g[c]])
     out.append(bytes(b))
