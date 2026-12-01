@@ -3,7 +3,7 @@
 set -e
 Y=$(dirname "$0"); M=/tmp/ymod/x/data/global/excel; O=/tmp/ygv/files
 rm -rf /tmp/tbx
-YG_EXTRA_TYPES=$(cat /tmp/ygv/extratypes.txt) python3 $Y/additems_build.py /tmp/tb $M /tmp/ygv/misc_num.bin /tmp/ygv/newitems.txt $O /tmp/tbx | tail -1 | cut -c1-60
+YG_ITEMS_JSON=/tmp/ygv/items_base.json YG_EXTRA_TYPES=$(cat /tmp/ygv/extratypes.txt) python3 $Y/additems_build.py /tmp/tb $M /tmp/ygv/misc_num.bin /tmp/ygv/newitems.txt $O /tmp/tbx | tail -1 | cut -c1-60
 python3 - <<'P'
 import struct
 a=open('/tmp/ygv/itemtypes_num.bin','rb').read(); b=bytearray(open('/tmp/ygv/files/itemtypes.bin','rb').read())

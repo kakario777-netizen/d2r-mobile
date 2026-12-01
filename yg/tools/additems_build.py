@@ -46,19 +46,26 @@ def tidx(t, depth=0):
     trows.append(x); return T[t]
 for t_ in os.environ.get('YG_EXTRA_TYPES', '').split(','):   # 큐브가 종류로 쓰는 모드 종류(무작위 인형 등)
     if t_: tidx(t_)
-newmisc = []; newgem = []; txtrows = []
+newmisc = []; newgem = []; txtrows = []; IMG = {}
 for k, c in enumerate(codes):
     g = dict(zip(mh, mm[c])); ty = g['type']
     if ty in RUNE: tc = 'r%02d' % (num(c[1:]) if c[0] == 'c' else ((num(c[1:]) - 34) % 33) + 1); tt = T['rune']
     else:
         tt = tidx(ty)
-        # 그림 고르기: 도감·가방·책 → 퀘스트 책(기술의 책), 인형·포켓몬·카드 → 작은 부적, 몬스터볼 → 칼림의 눈(구슬), a계열 룬 → 같은 번호 룬, 나머지 → 완벽한 다이아
-        nm = (g['name'] + ' ' + g['invfile']).lower()
-        tc = INV.get(g['invfile']) or ('r%02d' % num(c[1:]) if ty == 'runx' and 1 <= num(c[1:]) <= 33 else
-             'ass' if ty in ('dolb', 'pokm') or any(w in nm for w in ('dex', 'book', 'bag')) else
-             'qey' if ty == 'pokb' else 'cm1' if ty in ('dols', 'card', 'pokt', 'poks', 'pokd', 'dola', 'dolk') or ty.startswith('pok') else 'gpw')
+        # 그림(HD 이미지) 고르기: 크기·종류가 닮은 원래 아이템 그림을 빌려 씀 (기록 자체는 퀘스트템이 아닌 작은 부적을 바탕으로)
+        w_, h_ = num(g['invwidth'], 1), num(g['invheight'], 1); nm = (g['name'] + ' ' + g['invfile']).lower()
+        if ty == 'runx' and 1 <= num(c[1:]) <= 33 and (w_, h_) == (1, 1): tc = 'r%02d' % num(c[1:])
+        elif (w_, h_) == (1, 1): tc = 'qey' if ty == 'pokb' else 'cm1' if ty in ('scha', 'ulta') else 'mss' if ty in ('gbag', 'bagx', 'bag1') else 'gpw'
+        elif (w_, h_) == (1, 2): tc = 'j34' if ty.startswith('dol') else 'tbk' if ty.startswith('bag') else 'cm2'
+        elif (w_, h_) == (1, 3): tc = 'cm3'
+        else: tc = 'ass'
     tc = tc if tc in vcodes else 'gpw'
-    b = bytearray(mrec[vcodes.index(tc)])
+    IMG[c] = tc   # HD 그림은 items.json 으로 연결
+    b = bytearray(mrec[vcodes.index(tc if ty in RUNE else 'cm1')])
+    if ty not in RUNE:   # 크기·퀘스트·겹치기 등은 모드 값으로 (바탕 기록의 퀘스트 표시 등이 따라오지 않게)
+        b[286] = num(g['invwidth'], 1); b[287] = num(g['invheight'], 1); b[300] = num(g['useable']); b[313] = num(g['unique'])
+        b[314] = num(g['quest']); b[315] = num(g['questdiffcheck']); b[322] = num(g['stackable']); b[323] = num(g['spawnable'])
+        struct.pack_into('<iii', b, 236, num(g['minstack']), num(g['maxstack']), num(g['spawnstack']))
     b[128:132] = (c + '    ').encode()[:4]; b[144:148] = (c + '    ').encode()[:4]
     struct.pack_into('<H', b, 252, SID.get(g['namestr'] or c, SID.get(c, struct.unpack_from('<H', b, 252)[0])))
     b[268] = min(255, num(g['rarity'])); b[269] = min(255, num(g['level'])); b[335] = min(255, num(g['levelreq']))
@@ -91,4 +98,10 @@ for f, extra in (('misc.txt', txtrows), ('itemtypes.txt', trows)):
     with open(TBX + '/' + f, 'w', encoding='latin1', newline='') as w:
         w.write(open(VAN + '/' + f, encoding='latin1', newline='').read().rstrip('\r\n') + '\r\n')
         for t in extra: w.write('\t'.join(t) + '\r\n')
+# HD 그림 목록(items.json)에 새 코드 추가: 빌려 쓸 원래 아이템의 그림 이름으로
+if os.environ.get('YG_ITEMS_JSON'):
+    base = json.loads(open(os.environ['YG_ITEMS_JSON'], 'rb').read().decode('utf-8-sig')); A = {}
+    for x in base: A.update(x)
+    base += [{c: A[tc]} for c, tc in IMG.items() if tc in A]
+    open(OUT + '/items.json', 'w', encoding='utf-8').write(json.dumps(base, ensure_ascii=False, indent=1))
 print('새 아이템', len(codes), '(룬', len(newgem), ') 새 종류', len(newtypes), [t[th.index('Code')] for t in trows])
