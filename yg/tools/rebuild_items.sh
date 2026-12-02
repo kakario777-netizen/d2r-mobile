@@ -3,12 +3,19 @@
 set -e
 Y=$(dirname "$0"); M=/tmp/ymod/x/data/global/excel; O=/tmp/ygv/files
 rm -rf /tmp/tbx
+# 모드 이름·설명 문자열(빠진 키 추가, id 는 원본과 안 겹치게) — additems 가 이름 id 를 여기서 읽으므로 먼저
+python3 -I $Y/names_fix.py /tmp/ymod/x/data/local/lng/strings $O /tmp/romfs2
 YG_ITEMS_JSON=/tmp/ygv/items_base.json YG_EXTRA_TYPES=$(cat /tmp/ygv/extratypes.txt) python3 $Y/additems_build.py /tmp/tb $M /tmp/ygv/misc_num.bin /tmp/ygv/newitems.txt $O /tmp/tbx | tail -1 | cut -c1-60
 python3 - <<'P'
 import struct
 a=open('/tmp/ygv/itemtypes_num.bin','rb').read(); b=bytearray(open('/tmp/ygv/files/itemtypes.bin','rb').read())
 n=struct.unpack_from('<I',a)[0]; b[4:4+n*232]=a[4:4+n*232]; open('/tmp/ygv/files/itemtypes.bin','wb').write(b)
 P
+# 새 능력치(itemstatcost 368~510)·새 속성(properties 284~423) 덧붙임 → 확장 txt 를 /tmp/tbx 에 둬서 룬워드·유니크·큐브 빌더가 새 속성을 씀
+python3 -I $Y/isc_build.py /tmp/tb $M/itemstatcost.txt /tmp/ygv/isc_new.bin $O/itemstatcost.bin $O /tmp/romfs2 /tmp/tbx/itemstatcost.txt | tail -1
+python3 -I $Y/prop_build.py /tmp/tb $M/properties.txt /tmp/tbx/itemstatcost.txt /tmp/romfs2 $O/properties.bin /tmp/tbx/properties.txt | tail -1
+# 상인 매입 한도·수리비
+python3 -I $Y/npc_build.py /tmp/romfs2 $M/npc.txt $O/npc.bin
 python3 $Y/tc_build.py /tmp/tbx $M/treasureclassex.txt $O/treasureclassex.bin >/dev/null 2>&1
 python3 $Y/runes_build.py /tmp/tbx $M/runes.txt /tmp/tb/runes.bin $O/runes.bin | tail -1
 rm -f /tmp/tbx/uniqueitems.txt; ln -s /tmp/tb/uniqueitems.txt /tmp/tbx/uniqueitems.txt
@@ -19,6 +26,7 @@ python3 $Y/monsters_build.py /tmp/tb $M /tmp/ygv/drop/monstats.bin $O/levels.bin
 python3 $Y/monsters_build.py /tmp/tb $M /tmp/ygv/monstats_num.bin $O/levels.bin /tmp/tb/superuniques.bin /tmp/tb/treasureclassex.bin /tmp/ygv/mon_norm
 # 엽굵 모드 HD 그림을 새 아이템에 연결 (items.json 수정 + 추가 파일 목록 hdimg.tsv → 교체목록 뒤에 이어 붙임)
 python3 -I $Y/hdimg_build.py /tmp/ymod/x /tmp/romfs2 /tmp/ygv/newitems.txt /tmp/ygv/files/items.json /tmp/ygv/hdimg /tmp/ygv/hdimg.tsv
-python3 -I $Y/names_fix.py /tmp/ymod/x/data/local/lng/strings /tmp/ygv/files /tmp/romfs2
 # 엽굵 모드 아이템 소리 (sounds.bin·소리 파일·misc/unique 소리 번호) → /tmp/ygv/snd.tsv
 python3 -I $Y/sound_build.py /tmp/ymod/x /tmp/romfs2 /tmp/ygv/files /tmp/ygv/snd /tmp/ygv/snd.tsv
+# 일반 엽굵 모드 드랍 표(원본 확률 + 엽굵 새 아이템) — 일반 모드도 몬스터는 mon_drop 을 씀(드랍 표 번호 같음)
+mkdir -p /tmp/ygv/extra; python3 $Y/tc_norm_build.py /tmp/tb $O/treasureclassex.bin /tmp/ygv/extra/treasureclassex_norm.bin

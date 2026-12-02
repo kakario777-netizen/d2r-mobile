@@ -377,6 +377,9 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
     // 엽굵 모드판: 시작할 때 일반 / 엽굵 모드를 고른다. 엽굵 모드는 yupgoolg 덮어쓰기 묶음과 전용 세이브 폴더(save_yg)를 쓴다.
     private int ygMode = -1;
     private boolean ygAsking;
+    // 난이도 변경하기: 저항 감소(보통,악몽,지옥). null = 게임 데이터 그대로
+    private static final String[] YG_RESIST_NAMES = {"원본 (0 / -40 / -100)", "엽굵 (-30 / -200 / -400)", "쉽게 (0 / 0 / 0)", "어렵게 (-50 / -300 / -600)"};
+    private static final String[] YG_RESIST = {null, "-30,-200,-400", "0,0,0", "-50,-300,-600"};
     private static final String[] YG_MODES = {"오리지널", "엽굵 모드", "드랍율 엽굵 모드"};
     private void askYgMode() {
         if (ygAsking) return;
@@ -386,8 +389,31 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
         int pad = (int) (20 * getResources().getDisplayMetrics().density);
         low.setPadding(pad / 2, pad / 2, pad, pad / 2);
         android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
         box.setPadding(pad, 0, pad, 0);
         box.addView(low);
+        // 설정: 인원수(/players 1~8)·난이도 변경하기(저항 감소) — 앱에 저장해 두고 매번 시작할 때 적용
+        final android.content.SharedPreferences pref = getSharedPreferences("yg_settings", MODE_PRIVATE);
+        final android.widget.TextView plab = new android.widget.TextView(this);
+        final android.widget.SeekBar pbar = new android.widget.SeekBar(this);
+        pbar.setMax(7); pbar.setProgress(Math.max(0, Math.min(7, pref.getInt("players", 1) - 1)));
+        plab.setText("인원수 (/players): " + (pbar.getProgress() + 1) + "명");
+        plab.setPadding(pad / 2, pad / 2, 0, 0);
+        pbar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar b, int v, boolean u) { plab.setText("인원수 (/players): " + (v + 1) + "명"); }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar b) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar b) { pref.edit().putInt("players", b.getProgress() + 1).apply(); }
+        });
+        box.addView(plab); box.addView(pbar);
+        final android.widget.Button diff = new android.widget.Button(this);
+        diff.setText("난이도 변경하기: " + YG_RESIST_NAMES[Math.max(0, Math.min(YG_RESIST.length - 1, pref.getInt("resist", 0)))]);
+        diff.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("난이도 변경하기 (저항 감소)")
+            .setSingleChoiceItems(YG_RESIST_NAMES, Math.max(0, Math.min(YG_RESIST.length - 1, pref.getInt("resist", 0))), (dd, w) -> {
+                pref.edit().putInt("resist", w).apply();
+                diff.setText("난이도 변경하기: " + YG_RESIST_NAMES[w]);
+                dd.dismiss();
+            }).show());
+        box.addView(diff);
         new AlertDialog.Builder(this).setTitle("디아2 엽굵").setCancelable(false).setView(box)
             .setItems(YG_MODES, (d, which) -> {
                 ygAsking = false;
@@ -396,6 +422,9 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
                         Os.setenv("DM_ANDROID_RES", "720", true);
                         Os.setenv("DM_3D_SCALE_FLOOR", "0.5", true);
                     }
+                    Os.setenv("DM_PLAYERS", Integer.toString(pbar.getProgress() + 1), true);
+                    int rs = Math.max(0, Math.min(YG_RESIST.length - 1, pref.getInt("resist", 0)));
+                    if (YG_RESIST[rs] != null) Os.setenv("DM_YG_RESIST", YG_RESIST[rs], true); else Os.unsetenv("DM_YG_RESIST");
                     if (which >= 1) {   // 엽굵 모드 둘은 세이브(save_yg)를 같이 쓴다
                         File save = new File(getFilesDir(), "save_yg");
                         save.mkdirs();

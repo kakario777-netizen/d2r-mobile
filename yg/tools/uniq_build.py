@@ -43,7 +43,8 @@ def enc(h, r, tpl, gfxok):
     for i in range(1, 13):
         c = g['prop%d' % i].lower(); par = g['par%d' % i]
         pv = num(par, None) if par.strip() else 0
-        if pv is None: pv = S.get(par.lower(), 0)
+        if pv is None: pv = S.get(par.lower())
+        if pv is None: struct.pack_into('<iiii', b, 136 + 16 * i, -1, 0, 0, 0); continue   # 신규 스킬(포기)을 부르는 속성은 뺌
         struct.pack_into('<iiii', b, 136 + 16 * i, P.get(c, -1), pv, num(g['min%d' % i]), num(g['max%d' % i]))
     struct.pack_into('<I', b, 344, num(g['diablocloneweight']))
     return bytes(b)

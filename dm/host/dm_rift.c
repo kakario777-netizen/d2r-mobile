@@ -1316,11 +1316,21 @@ static int guard_wave(uint64_t G, uint64_t player, uint32_t t, int lowhp) {
     // 返回 1 表示已尝试生成；保留原有工厂失败语义，不自动重试未知结果
     // Returns 1 when spawning was attempted; keeps the existing factory failure semantics and does not auto-retry unknown results
     if (n) { if (w == 0) say(nw == 2 && n == 2 ? "dmRiftSayGuardians" : "dmRiftSayGuardian"); else say("dmRiftSayWave", w + 1, K.nwave); } return 1; }
+// 엽굵 모드판「난이도 변경하기」: 앱 시작 설정이 DM_YG_RESIST="보통,악몽,지옥"(저항 감소)로 넘김 → difficultylevels 행 +0 ResistPenalty 를 그 값으로(표는 전역, 매 틱 확인)
+// yg build "difficulty" setting: the launcher passes DM_YG_RESIST="normal,nightmare,hell" (resist penalty) → write ResistPenalty (+0) of each difficultylevels row
+static void resist_apply(uint64_t G) {
+    static int st = -1, v[3];
+    if (st < 0) { const char *e = getenv("DM_YG_RESIST"); st = e && sscanf(e, "%d,%d,%d", &v[0], &v[1], &v[2]) == 3; if (st) LOG("난이도 변경: 저항 감소 %d / %d / %d", v[0], v[1], v[2]); }
+    if (!st) return;
+    uint64_t T = tables(G), base = T ? rd(T + 0x1518) : 0; uint32_t n = T ? *(uint32_t *)(uintptr_t)(T + 0x1520) : 0; if (!base || n < 3) return;
+    for (int i = 0; i < 3; i++) { int32_t *p = (int32_t *)(uintptr_t)(base + (uint64_t)i * 0x84); if (*p != v[i]) *p = v[i]; }
+}
 void dm_rift_tick(uint64_t G, uint64_t player, uint8_t *main_base) {
     B = main_base; if (!G || !player || !B) return;
     atomic_store(&g_merc_req, 0); if (getenv("DM_TEST_MERC_EQUIP") || getenv("DM_TEST_MERC_DUMP")) merc_test(G, player, *(uint32_t *)(uintptr_t)(G + 0x170));
     rift_gates();
     pet_hp_pump(G, player, *(uint32_t *)(uintptr_t)(G + 0x170));
+    resist_apply(G);
     { static int got; if (!got) { for (int l = 1; l < 112; l++) atomic_store(&g_mlhp[l], monlvl(G, l, 2)); got = atomic_load(&g_mlhp[85]) != 0; if (got) LOG("秘境：MonLvl 生命列已缓存（85 级 %u、96 级 %u、110 级 %u）", atomic_load(&g_mlhp[85]), atomic_load(&g_mlhp[96]), atomic_load(&g_mlhp[110])); } }   // 给选层面板算「怪物强度」 | compute "Monster Power" for the level selection panel
     uint32_t t = tick_of(G);
     if (G != L.G || player != L.player || t < L.last_t) {   // 换局（同首领连战：拍号倒退 / 玩家换了） | Run change (same as boss rush: tick number went backwards / player changed)

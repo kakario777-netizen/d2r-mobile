@@ -5,7 +5,11 @@
 import json, re, sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'dm', 'tools'))
 MOD, OUT, ROM = sys.argv[1:4]
-PUA = re.compile('[-]')
+import unicodedata
+class _P:   # 모드 전용 글꼴 아이콘(사용자 영역·미할당 글자: U+E000–F8FF, U+FFBF 등)은 모바일 글꼴에 없어 네모로 나옴 → 뺌
+    @staticmethod
+    def sub(r, t): return ''.join(ch for ch in t if unicodedata.category(ch) not in ('Co', 'Cn'))
+PUA = _P()
 def clean(e):
     e = dict(e)
     for lang in list(e):
@@ -43,5 +47,16 @@ for f in FILES:
     for e in mod[f]:
         if e['Key'] in have: continue
         e = clean(e); e['id'] = next(free); ours[f].append(e); have.add(e['Key']); add += 1
+# 모드가 skills·npcs·shrines·ui 문자열에 둔 새 키(능력치 설명 DeathStat·KillStat, 칭호 유니크 'nickname ar' 등)는 item-modifiers 에 넣음(게임은 id 로 찾음)
+for f in ('skills', 'npcs', 'shrines', 'ui'):
+    try: src = json.load(open('%s/%s.json' % (MOD, f), encoding='utf-8-sig'))
+    except Exception: continue
+    for e in src:
+        if e['Key'] in have: continue
+        e = clean(e); e['id'] = next(free); ours['item-modifiers'].append(e); have.add(e['Key']); add += 1
+for f in FILES:
+    for e in ours[f]:
+        for lang in list(e):
+            if lang not in ('Key', 'id') and isinstance(e[lang], str): e[lang] = PUA.sub('', e[lang])
 for f in FILES: json.dump(ours[f], open('%s/%s.json' % (OUT, f), 'w', encoding='utf-8-sig'), ensure_ascii=False, indent=2)
 print('원래 이름으로 %d, 빠진 키 추가 %d' % (rev, add))

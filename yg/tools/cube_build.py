@@ -81,7 +81,7 @@ def enc_out(g, pre, rowi):
         par = g['%smod %d param' % (k0, m)]
         pv = num(par, None) if par else 0
         if pv is None: pv = S.get(par.lower())
-        if pv is None: raise Bad('param ' + par)
+        if pv is None: continue   # 신규 스킬(포기)을 부르는 속성만 뺌
         struct.pack_into('<iHhhH', b, 29 + 12 * j, P[c], pv & 0xffff, num(g['%smod %d min' % (k0, m)]), num(g['%smod %d max' % (k0, m)]), num(g['%smod %d chance' % (k0, m)]))
         j += 1
     return bytes(b)
