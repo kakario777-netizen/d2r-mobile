@@ -54,13 +54,15 @@ for k, c in enumerate(codes):
         tt = tidx(ty)
         # 그림(HD 이미지) 고르기: 크기·종류가 닮은 원래 아이템 그림을 빌려 씀 (기록 자체는 퀘스트템이 아닌 작은 부적을 바탕으로)
         w_, h_ = num(g['invwidth'], 1), num(g['invheight'], 1); nm = (g['name'] + ' ' + g['invfile']).lower()
-        if ty == 'runx' and 1 <= num(c[1:]) <= 33 and (w_, h_) == (1, 1): tc = 'r%02d' % num(c[1:])
-        elif (w_, h_) == (1, 1): tc = 'qey' if ty == 'pokb' else 'cm1' if ty in ('scha', 'ulta') else 'mss' if ty in ('gbag', 'bagx', 'bag1') else 'gpw'
-        elif (w_, h_) == (1, 2): tc = 'j34' if ty.startswith('dol') else 'tbk' if ty.startswith('bag') else 'cm2'
+        # 퀘스트템 그림은 피함(헷갈리지 않게): 몬스터볼 → 완벽한 루비, 가방 → 심장, 도감·인형가방 → 드래곤 스톤(오브), 책 → 확인의 책, 인형 → 중형 부적/걸쇠 오브
+        if (w_, h_) == (1, 1): tc = 'gpr' if ty == 'pokb' else 'cm1' if ty in ('scha', 'ulta') else 'hrt' if ty in ('gbag', 'bagx', 'bag1') else 'gpw'
+        elif (w_, h_) == (1, 2): tc = 'cm2' if ty.startswith('dol') else 'tbk' if ty.startswith('bag') else 'cm2'
         elif (w_, h_) == (1, 3): tc = 'cm3'
-        else: tc = 'ass'
-    tc = tc if tc in vcodes else 'gpw'
-    IMG[c] = tc   # HD 그림은 items.json 으로 연결
+        elif ty in ('expt', 'stup'): tc = 'ibk'
+        elif ty == 'dols': tc = 'IMG:orb/clasped_orb'
+        else: tc = 'IMG:orb/dragon_stone'
+    IMG[c] = tc
+    tc = tc if tc in vcodes else 'gpw'   # HD 그림은 items.json 으로 연결
     b = bytearray(mrec[vcodes.index(tc if ty in RUNE else 'cm1')])
     if ty not in RUNE:   # 크기·퀘스트·겹치기 등은 모드 값으로 (바탕 기록의 퀘스트 표시 등이 따라오지 않게)
         b[286] = num(g['invwidth'], 1); b[287] = num(g['invheight'], 1); b[300] = num(g['useable']); b[313] = num(g['unique'])
@@ -102,6 +104,6 @@ for f, extra in (('misc.txt', txtrows), ('itemtypes.txt', trows)):
 if os.environ.get('YG_ITEMS_JSON'):
     base = json.loads(open(os.environ['YG_ITEMS_JSON'], 'rb').read().decode('utf-8-sig')); A = {}
     for x in base: A.update(x)
-    base += [{c: A[tc]} for c, tc in IMG.items() if tc in A]
+    base += [{c: ({'asset': tc[4:]} if tc.startswith('IMG:') else A[tc])} for c, tc in IMG.items() if tc.startswith('IMG:') or tc in A]
     open(OUT + '/items.json', 'w', encoding='utf-8').write(json.dumps(base, ensure_ascii=False, indent=1))
 print('새 아이템', len(codes), '(룬', len(newgem), ') 새 종류', len(newtypes), [t[th.index('Code')] for t in trows])
