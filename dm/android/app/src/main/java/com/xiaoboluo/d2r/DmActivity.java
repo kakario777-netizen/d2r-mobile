@@ -311,8 +311,7 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
     // 存档导出 / 导入（SaveTransfer）：游戏文件夹里放了 export 记号或 save-import 文件夹时，在原生库加载之前、每个进程做一次，结果用一条提示告诉玩家
     // Save export / import (SaveTransfer): with an export marker or a save-import folder in the game folder, done once per process before the native
     // library loads, and the result is told to the player in a toast
-    private static final String YG_SAVE_FMT = "9";
-    private static final String YG_TESTKIT = "hlm:2:1:2,lrg:2:1:3,lsd:2:1:2,brs:2:1:2,r01:2:2,r05:2:2,r03:2:1,r07:2:2,r08:2:1,r09:2:1@60";   // 소켓 뚫린 투구(2)·방패(3)·장검(2)·갑옷(2) + 룬워드 4개에 필요한 룬만
+    private static final String YG_SAVE_FMT = "10";   // 10: 테스트 캐릭터 정리(실제 플레이로 시작)
     // save-import 폴더 내용 요약(이름·크기·시각). 지난번과 같으면 다시 가져오지 않는다
     private static String importStamp(File dir) {
         if (!dir.isDirectory()) return null;
@@ -342,6 +341,9 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
             File[] l = sy.isDirectory() ? sy.listFiles() : null; boolean had = l != null && l.length > 0;
             try { if (l != null) for (File c : l) deleteTree(c); } catch (IOException ignored) {}
             new File(getFilesDir(), "import_seen_yg").delete(); writeSmall(fmt, YG_SAVE_FMT);
+            // 테스트용으로 넣어 둔 가져오기 폴더·테스트 꾸러미도 지움(테스트 캐릭터가 다시 들어오지 않게)
+            try { File imp = new File(new File(game, "yg"), SaveTransfer.IMPORT_DIR); if (imp.exists()) deleteTree(imp); } catch (IOException ignored) {}
+            new File(new File(game, "yg"), "testkit").delete();
             if (had) Toast.makeText(this, "엽굵 세이브 저장 방식이 바뀌어 예전 엽굵 세이브를 지웠어요", Toast.LENGTH_LONG).show();
         }
         File main = new File(getFilesDir(), "import_seen"), seenYg = new File(getFilesDir(), "import_seen_yg");
@@ -431,13 +433,9 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
                         Os.setenv("DM_YG", "1", true);
                         Os.setenv("DM_SAVE", save.getAbsolutePath(), true);
                         if (which == 2) Os.setenv("DM_YGDROP", "1", true); else Os.unsetenv("DM_YGDROP");
-                        // 테스트 꾸러미: Download/S2X/D2R Mobile/yg/testkit 이 있으면 게임에 들어갈 때 발밑에 테스트용 아이템을 깔아 줌
-                        File kit = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "S2X/D2R Mobile/yg/testkit");
-                        if (kit.isFile()) {   // 파일 첫 줄이 꾸러미 목록(예: hlm:2:1:2,r01:2:2@60)이면 그걸 쓰고, 아니면 기본 꾸러미
-                            String spec = YG_TESTKIT, s = readSmall(kit);
-                            if (s != null) { String l = s.split("\\r?\\n", 2)[0].trim(); if (l.matches("[a-z0-9 ]{3,4}:[0-9].*")) spec = l; }
-                            Os.setenv("DM_TEST_GIVE", spec, true);
-                        } else if (kit.exists()) Os.setenv("DM_TEST_GIVE", YG_TESTKIT, true); else Os.unsetenv("DM_TEST_GIVE");
+                        // 테스트 아이템 깔기 기능은 뺐음(실제 플레이로 테스트). 남아 있는 testkit 파일은 지움
+                        new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "S2X/D2R Mobile/yg/testkit").delete();
+                        Os.unsetenv("DM_TEST_GIVE");
                     } else {
                         Os.unsetenv("DM_YG");
                         Os.unsetenv("DM_YGDROP");
