@@ -6,4 +6,5 @@ sed 's|/tmp/ygv/mon_norm/|/tmp/ygv/mon_drop/|' r13a.tsv > ra.tsv
 printf 'data/global/excel/treasureclassex.bin\t/tmp/ygv/extra/treasureclassex_norm.bin\n' >> ra.tsv
 cat hdimg.tsv snd.tsv extra.tsv wa.tsv uimg.tsv inv.tsv >> ra.tsv
 cat r13b.tsv hdimg.tsv snd.tsv extra.tsv wa.tsv uimg.tsv inv.tsv > rb.tsv
-for f in ra.tsv rb.tsv; do grep -v '^$' $f > t && mv t $f; done
+# 같은 경로가 두 번이면 뒤의 것만(나중 단계가 덮어씀)
+for f in ra.tsv rb.tsv; do grep -v '^$' $f | tac | awk -F'\t' '!seen[$1]++' | tac > t && mv t $f; done

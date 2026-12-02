@@ -1,4 +1,4 @@
-# 인벤토리 세로 9칸(엽굵) + 용병 장비칸(목걸이·반지·장갑·벨트·신발)
+# 인벤토리 세로 9칸(엽굵) + 용병 장비칸(목걸이·반지·장갑·벨트·신발) + 큐브 13×13 + 도박 목록 보충
 # - inventory.bin(240B/줄): 플레이어 클래스 줄(+'2' 줄)·용병 줄을 모드 값으로. 칸 묶음 = 좌·우·위·아래(i32×4) + 너비·높이(B×2) + 2 = 20B
 #   0 inv | 16 gridX,gridY | 20 grid | 36 gridBox W,H | 40 rArm 60 torso 80 lArm 100 head 120 neck 140 rHand 160 lHand 180 belt 200 feet 220 gloves
 #   모드에 없는 클래스(워록)는 아마존 줄 값을 씀. 창고·큐브·거래 줄은 원본 유지(모바일 창고 페이지와 엮여 있음).
@@ -10,6 +10,7 @@ import json, os, re, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'dm', 'tools')); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import casc_path as P
 ROM, MODD, OUT, TSV = sys.argv[1:5]
+O_FILES = sys.argv[5] if len(sys.argv) > 5 else '/tmp/ygv/files'   # 우리 아이템 표(도박 목록용)
 os.makedirs(OUT, exist_ok=True); lines = []
 def rows(t):
     L = [l.rstrip('\r\n').split('\t') for l in t.split('\n') if l.strip()]
@@ -23,7 +24,8 @@ CLS = ('Amazon', 'Sorceress', 'Necromancer', 'Paladin', 'Barbarian', 'Druid', 'A
 done = []
 for i, r in enumerate(vr):
     name = r[0]; base = name[:-1] if name.endswith('2') else name
-    if base not in CLS and base != 'Hireling': continue
+    cube = name in ('Transmogrify Box Page 1', 'Transmogrify Box2')   # 큐브 13×13
+    if base not in CLS and base != 'Hireling' and not cube: continue
     g = M.get(name) or M.get('Amazon2' if name.endswith('2') else 'Amazon')
     o = 4 + i * R
     for b, off in BLK:
@@ -37,7 +39,7 @@ for i, r in enumerate(vr):
 open(OUT + '/inventory.bin', 'wb').write(B); lines.append('data/global/excel/inventory.bin\t%s/inventory.bin' % OUT)
 # 인벤토리 화면
 L = json.load(open(MODD + '/data/global/ui/layouts/controller/playerinventoryexpansionlayouthd.json', encoding='utf-8-sig'))
-DROP = {'convert'} | {c['name'] for c in L['children'] if c['name'].startswith('hudStr')}
+DROP = {c['name'] for c in L['children'] if c['name'].startswith('hudStr')}   # 변환(convert) 버튼은 남김: 큐브 13×13 이라 엽굵처럼 인벤토리에서 변환
 L['children'] = [c for c in L['children'] if c['name'] not in DROP]
 for c in L['children']:
     if c['name'] == 'background': c['fields']['filename'] = 'Controller/Panel/InventoryPanel/V2/yg/InventoryBG2'
@@ -54,5 +56,28 @@ for w, key in (('weaponswap_right_arm', 'background_right_arm'), ('weaponswap_le
     assert k == 1, w
 open(OUT + '/inv_0t.json', 'w', encoding='utf-8').write(t)
 lines.append('data/global/ui/layouts/0touch_console_switch_lay/playerinventoryexpansionlayouthd.json\t%s/inv_0t.json' % OUT)
+# 큐브 화면(13×13): 터치판 큐브 화면에 엽굵 배경·격자 위치, 큐브 안 변환 버튼은 격자 아래로
+t = P.read(ROM, 'data/global/ui/layouts/xtouch_lay/horadriccubelayouthd.json').decode('utf-8-sig')
+t, a = re.subn(r'"Controller/Panel/HoradricCube/V2/HoradricCubeBG"', '"Controller/Panel/InventoryPanel/V2/yg/HoradricCubeBG2"', t)
+t, b_ = re.subn(r'("name": "grid",\s*"fields": \{\s*"rect": \{ "x": )\d+(, "y": )\d+', r'\g<1>12\g<2>6', t)
+t, c_ = re.subn(r'("name": "convert",\s*"fields": \{\s*"rect": \{ "x": )\d+(, "y": )\d+', r'\g<1>589\g<2>1300', t)
+assert a == b_ == c_ == 1, (a, b_, c_)
+open(OUT + '/cube_xt.json', 'w', encoding='utf-8').write(t)
+lines.append('data/global/ui/layouts/xtouch_lay/horadriccubelayouthd.json\t%s/cube_xt.json' % OUT)
+open(OUT + '/horadriccubebg2.sprite', 'wb').write(open(MODD + '/data/hd/global/ui/controller/panel/horadriccube/v2/horadriccubebg2.lowend.sprite', 'rb').read())
+lines.append('+data/hd/global/ui/controller/panel/inventorypanel/v2/yg/horadriccubebg2.sprite\t%s/horadriccubebg2.sprite' % OUT)
+# 도박 목록: 모드 gamble.txt 의 코드 중 아이템 표에 있는 것 전부(12B: 코드 4 + 0 8)
+G = bytearray(open(O_FILES + '/gamble.bin', 'rb').read()); gn = struct.unpack_from('<I', G)[0]
+have = {bytes(G[4 + i * 12:8 + i * 12]).strip(b' \0').decode('latin1') for i in range(gn)}
+codes = set()
+for tb in ('weapons', 'armor', 'misc'):
+    xb = open('%s/%s.bin' % (O_FILES, tb), 'rb').read(); xn = struct.unpack_from('<I', xb)[0]
+    codes |= {xb[4 + i * 448 + 128:4 + i * 448 + 132].strip(b' \0').decode('latin1') for i in range(xn)}
+gh_, gr_ = rows(open(MODD + '/data/global/excel/gamble.txt', encoding='latin1').read())
+add = [r[1] for r in gr_ if len(r) > 1 and r[1] and r[1] in codes and r[1] not in have]
+for c in add: G += (c + '    ')[:4].encode() + bytes(8)
+struct.pack_into('<I', G, 0, gn + len(add)); open(OUT + '/gamble.bin', 'wb').write(G)
+lines.append('data/global/excel/gamble.bin\t%s/gamble.bin' % OUT)
+print('큐브 13×13 화면, 도박 목록 +%d %s' % (len(add), add))
 open(TSV, 'w').write('\n'.join(lines) + '\n')
 print('인벤토리 표 %d줄(%s…), 화면: 엽굵 전용 버튼 %d개 뺌, 무기 교체 탭 %s' % (len(done), ', '.join(done[:3]), len(DROP), arm))
