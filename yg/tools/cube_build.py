@@ -2,6 +2,8 @@
 # 원본 데이터에 없는 아이템/종류/속성을 쓰는 조합은 뺌.
 import struct, sys
 VAN, MOD, BIN, OUT = sys.argv[1:5]
+import os as _os; sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); from parmap import ParMap
+PM = ParMap(VAN, _os.environ.get('YG_MODX', '/tmp/ymod/x/data/global/excel'))   # 엽굵 스킬·몬스터 번호 → 이 게임 번호(없으면 그 속성 뺌)
 def rows(f):
     L = [l.rstrip('\r\n').split('\t') for l in open(f, encoding='latin1')]
     return L[0], [r + [''] * (len(L[0]) - len(r)) for r in L[1:] if r and r[0] and r[0] != 'Expansion']
@@ -79,8 +81,7 @@ def enc_out(g, pre, rowi):
         if not c: continue
         if c not in P: continue   # 엽굵 PC 전용 속성(도감 개수 등)은 빼고 나머지 속성만 붙임
         par = g['%smod %d param' % (k0, m)]
-        pv = num(par, None) if par else 0
-        if pv is None: pv = S.get(par.lower())
+        pv = PM.fix(c, par)
         if pv is None: continue   # 신규 스킬(포기)을 부르는 속성만 뺌
         struct.pack_into('<iHhhH', b, 29 + 12 * j, P[c], pv & 0xffff, num(g['%smod %d min' % (k0, m)]), num(g['%smod %d max' % (k0, m)]), num(g['%smod %d chance' % (k0, m)]))
         j += 1

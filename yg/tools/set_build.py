@@ -1,6 +1,8 @@
 # 세트 아이템 setitems.bin(460바이트)에 모드 수치만 덮어씀(능력치·레벨·희귀도). 새 세트는 sets 표가 필요해서 안 넣음.
 import struct, sys
 VAN, MOD, BIN, OUT = sys.argv[1:5]
+import os as _os; sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); from parmap import ParMap
+PM = ParMap(VAN, _os.environ.get('YG_MODX', '/tmp/ymod/x/data/global/excel'))   # 엽굵 스킬·몬스터 번호 → 이 게임 번호(없으면 그 속성 뺌)
 def rows(f):
     L = [l.rstrip('\r\n').split('\t') for l in open(f, encoding='latin1')]
     return L[0], [r + [''] * (len(L[0]) - len(r)) for r in L[1:] if r and r[0] and r[0] != 'Expansion']
@@ -16,8 +18,8 @@ def enc(h, r, tpl):
     struct.pack_into('<HHI', b, 52, num(g['lvl']), num(g['lvl req']), num(g['rarity']))
     struct.pack_into('<ii', b, 60, num(g['cost mult']), num(g['cost add']))
     for k, (pc, pa, mi, ma) in enumerate(SLOTS):
-        par = g[pa]; pv = num(par, None) if par.strip() else 0
-        if pv is None: pv = S.get(par.lower(), 0)
+        par = g[pa]; pv = PM.fix(g[pc], par)
+        if pv is None: struct.pack_into('<iiii', b, 152 + 16 * k, -1, 0, 0, 0); continue   # 이 게임에 없는 스킬·몬스터
         struct.pack_into('<iiii', b, 152 + 16 * k, P.get(g[pc].lower(), -1), pv, num(g[mi]), num(g[ma]))
     return bytes(b)
 van = open(BIN, 'rb').read(); vn = struct.unpack_from('<I', van)[0]

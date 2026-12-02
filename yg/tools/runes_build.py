@@ -2,6 +2,8 @@
 # 원본에 없는 룬/종류가 있으면 그 룬워드는 뺌, 원본에 없는 속성은 그 줄만 뺌.
 import struct, sys
 VAN, MOD, BIN, OUT = sys.argv[1:5]   # 원본 txt 폴더, 모드 runes.txt, 원본 runes.bin, 출력
+import os as _os; sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); from parmap import ParMap
+PM = ParMap(VAN, _os.environ.get('YG_MODX', '/tmp/ymod/x/data/global/excel'))   # 엽굵 스킬·몬스터 번호 → 이 게임 번호(없으면 그 속성 뺌)
 def rows(f):
     L = [l.rstrip('\r\n').split('\t') for l in open(f, encoding='latin1')]
     return L[0], [r + [''] * (len(L[0]) - len(r)) for r in L[1:] if r and r[0] and r[0] != 'Expansion']
@@ -36,8 +38,7 @@ def enc(h, r):
         c = g['T1Code%d' % i]
         if not c or c not in P: continue
         par = g['T1Param%d' % i]
-        pv = num(par, None) if par else 0
-        if pv is None: pv = S.get(par.lower())   # 스킬 이름 파라미터 -> 스킬 번호
+        pv = PM.fix(c, par)   # 스킬 이름·번호 → 이 게임 스킬 번호
         if pv is None: continue
         struct.pack_into('<iiii', b, 116 + 16 * j, P[c], pv, num(g['T1Min%d' % i]), num(g['T1Max%d' % i])); j += 1
     if g['complete'] and (j == 0 or all(g['T1Code%d' % i] in ('', 'reversalrune') for i in range(1, 8))): return None   # 역순 룬워드(역순 표시 능력치만)는 전처럼 뺌   # 속성이 하나도 안 남으면(모드 전용 속성뿐, 예: 룬 역순 빼기) 넣지 않음

@@ -8,6 +8,8 @@ import os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'dm', 'tools')); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import casc_path as P
 VAN, TBX, MODX, ROM, OUTD = sys.argv[1:6]
+import os as _os; sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); from parmap import ParMap
+PM = ParMap(TBX, _os.environ.get('YG_MODX', '/tmp/ymod/x/data/global/excel'))   # 엽굵 스킬·몬스터 번호 → 이 게임 번호(없으면 그 속성 뺌)
 R = 140
 def rows(f):
     L = [l.rstrip('\r\n').split('\t') for l in open(f, encoding='latin1') if l.strip()]
@@ -31,8 +33,7 @@ def enc(h, r):
     struct.pack_into('<h', b, 34, num(g['version']))
     for k in range(3):
         c = g['mod%dcode' % (k + 1)].lower(); pa = g['mod%dparam' % (k + 1)].strip()
-        try: pv = int(float(pa)) if pa else 0
-        except ValueError: pv = SK.get(pa.lower())   # 스킬 이름 → 번호, 신규 스킬(포기)이면 이 속성 뺌
+        pv = PM.fix(c, pa) if c else 0   # 스킬 이름·번호 → 이 게임 번호, 없으면 이 속성 뺌
         if pv is None: c = ''; pv = 0
         struct.pack_into('<iiii', b, 36 + 16 * k, PR.get(c, -1) if c else -1, pv if c else 0, num(g['mod%dmin' % (k + 1)]) if c else 0, num(g['mod%dmax' % (k + 1)]) if c else 0)
     struct.pack_into('<h', b, 84, num(g['spawnable']))

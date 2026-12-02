@@ -2,6 +2,8 @@
 # 원본에 없는 기본 아이템을 쓰는 유니크는 뺌, 원본에 없는 속성은 그 줄만 뺌, 모드 전용 그림은 기본 아이템 그림으로.
 import struct, sys
 VAN, MOD, BIN, OUT = sys.argv[1:5]
+import os as _os; sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); from parmap import ParMap
+PM = ParMap(VAN, _os.environ.get('YG_MODX', '/tmp/ymod/x/data/global/excel'))   # 엽굵 스킬·몬스터 번호 → 이 게임 번호(없으면 그 속성 뺌)
 def rows(f):
     L = [l.rstrip('\r\n').split('\t') for l in open(f, encoding='latin1')]
     return L[0], [r + [''] * (len(L[0]) - len(r)) for r in L[1:] if r and r[0] and r[0] != 'Expansion']
@@ -42,8 +44,7 @@ def enc(h, r, tpl, gfxok):
     struct.pack_into('<i', b, 148, num(g['dropsfxframe']))
     for i in range(1, 13):
         c = g['prop%d' % i].lower(); par = g['par%d' % i]
-        pv = num(par, None) if par.strip() else 0
-        if pv is None: pv = S.get(par.lower())
+        pv = PM.fix(c, par)
         if pv is None: struct.pack_into('<iiii', b, 136 + 16 * i, -1, 0, 0, 0); continue   # 신규 스킬(포기)을 부르는 속성은 뺌
         struct.pack_into('<iiii', b, 136 + 16 * i, P.get(c, -1), pv, num(g['min%d' % i]), num(g['max%d' % i]))
     struct.pack_into('<I', b, 344, num(g['diablocloneweight']))
