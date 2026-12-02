@@ -4,6 +4,6 @@ cd /tmp/ygv
 printf 'data/global/excel/npc.bin\t/tmp/ygv/files/npc.bin\ndata/global/excel/properties.bin\t/tmp/ygv/files/properties.bin\ndata/global/excel/automagic.bin\t/tmp/ygv/files/automagic.bin\n' > extra.tsv
 sed 's|/tmp/ygv/mon_norm/|/tmp/ygv/mon_drop/|' r13a.tsv > ra.tsv
 printf 'data/global/excel/treasureclassex.bin\t/tmp/ygv/extra/treasureclassex_norm.bin\n' >> ra.tsv
-cat hdimg.tsv snd.tsv extra.tsv wa.tsv uimg.tsv >> ra.tsv
-cat r13b.tsv hdimg.tsv snd.tsv extra.tsv wa.tsv uimg.tsv > rb.tsv
+cat hdimg.tsv snd.tsv extra.tsv wa.tsv uimg.tsv inv.tsv >> ra.tsv
+cat r13b.tsv hdimg.tsv snd.tsv extra.tsv wa.tsv uimg.tsv inv.tsv > rb.tsv
 for f in ra.tsv rb.tsv; do grep -v '^$' $f > t && mv t $f; done

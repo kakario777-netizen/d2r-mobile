@@ -39,3 +39,5 @@ python3 -I $Y/uniqimg_build.py /tmp/ymod/x /tmp/romfs2 $O /tmp/ygv/uniq_ext.txt 
 python3 -I $Y/sound_build.py /tmp/ymod/x /tmp/romfs2 /tmp/ygv/files /tmp/ygv/snd /tmp/ygv/snd.tsv
 # 일반 엽굵 모드 드랍 표(원본 확률 + 엽굵 새 아이템) — 일반 모드도 몬스터는 mon_drop 을 씀(드랍 표 번호 같음)
 mkdir -p /tmp/ygv/extra; python3 $Y/tc_norm_build.py /tmp/tb $O/treasureclassex.bin /tmp/ygv/extra/treasureclassex_norm.bin
+# 인벤토리 세로 9칸 + 용병 장비칸 (inventory.bin·터치 인벤토리 화면) → /tmp/ygv/inv.tsv
+python3 -I $Y/inv_build.py /tmp/romfs2 /tmp/ymod/x /tmp/ygv/inv /tmp/ygv/inv.tsv
