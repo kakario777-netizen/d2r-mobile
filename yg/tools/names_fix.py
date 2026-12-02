@@ -3,8 +3,7 @@
 # - item-gems / item-nameaffixes / item-modifiers: 우리 파일 어디에도 없는 모드 키를 그 파일에 추가(새 id 는 전체 최대값 다음부터)
 # 사용: names_fix.py <모드 strings 폴더> <우리 strings 폴더(files)> <RomFS>
 import json, re, sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'dm', 'ios', 'tools'))
-import romfs_art
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'dm', 'tools'))
 MOD, OUT, ROM = sys.argv[1:4]
 PUA = re.compile('[-]')
 def clean(e):
@@ -18,10 +17,15 @@ mod = {f: json.load(open('%s/%s.json' % (MOD, f), encoding='utf-8-sig')) for f i
 have = set(); maxid = 0; vids = set()
 for f in FILES:
     for e in ours[f]: have.add(e['Key']); maxid = max(maxid, e['id'])
-# 덮어쓰지 않는 원본 문자열 파일의 키(겹치면 어느 쪽이 이길지 모르므로 건너뜀)
-for f in ('ui', 'ui-controller', 'monsters', 'npcs', 'objects', 'skills', 'levels', 'shrines', 'bnet', 'vo'):
+# 덮어쓰지 않는 원본 문자열 파일 전부(ui·keybinds·skills 등)의 키와 id — 새 키 id 가 겹치면 엉뚱한 글자가 뜸
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import casc_overlay as C, casc_path as CP
+from pathlib import Path
+for k in CP._paths(C.load_vfs1(Path(ROM))):
+    if not (k.startswith('data/local/lng/strings') and k.endswith('.json')) or 'legacy' in k or 'meta' in k: continue
+    if k[22:].lstrip('/')[:-5] in FILES: continue
     try:
-        for e in json.loads(romfs_art.read(ROM, 'data/local/lng/strings/%s.json' % f).decode('utf-8-sig')): have.add(e['Key']); vids.add(e['id'])
+        for e in json.loads(CP.read(ROM, k).decode('utf-8-sig')): have.add(e['Key']); vids.add(e['id'])
     except BaseException: pass
 rev = 0
 for f in ('item-names', 'item-runes'):
