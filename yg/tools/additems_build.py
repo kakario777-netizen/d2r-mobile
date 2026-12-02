@@ -22,7 +22,7 @@ mh, mr = rows(MOD + '/misc.txt'); mm = {r[mh.index('code')]: r for r in mr}
 th, tr = rows(VAN + '/itemtypes.txt'); T = {x[th.index('Code')]: i for i, x in enumerate(tr)}
 Mth, Mtr = rows(MOD + '/itemtypes.txt'); MT = {x[Mth.index('Code')]: x for x in Mtr}
 SID = {}
-for f in ('item-runes', 'item-names'):
+for f in ('item-runes', 'item-names', 'item-gems', 'item-nameaffixes'):
     for e in json.load(open('/tmp/ygv/files/%s.json' % f, encoding='utf-8-sig')): SID.setdefault(e['Key'], e['id'])
 md = open(MISCBIN, 'rb').read(); mn = struct.unpack_from('<I', md)[0]; mrec = [md[4 + i * 448: 4 + (i + 1) * 448] for i in range(mn)]
 gd = open(VAN + '/gems.bin', 'rb').read(); gn = struct.unpack_from('<I', gd)[0]; gsz = (len(gd) - 4) // gn

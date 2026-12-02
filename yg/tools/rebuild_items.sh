@@ -20,3 +20,5 @@ python3 $Y/monsters_build.py /tmp/tb $M /tmp/ygv/monstats_num.bin $O/levels.bin 
 # 엽굵 모드 HD 그림을 새 아이템에 연결 (items.json 수정 + 추가 파일 목록 hdimg.tsv → 교체목록 뒤에 이어 붙임)
 python3 -I $Y/hdimg_build.py /tmp/ymod/x /tmp/romfs2 /tmp/ygv/newitems.txt /tmp/ygv/files/items.json /tmp/ygv/hdimg /tmp/ygv/hdimg.tsv
 python3 -I $Y/names_fix.py /tmp/ymod/x/data/local/lng/strings /tmp/ygv/files /tmp/romfs2
+# 엽굵 모드 아이템 소리 (sounds.bin·소리 파일·misc/unique 소리 번호) → /tmp/ygv/snd.tsv
+python3 -I $Y/sound_build.py /tmp/ymod/x /tmp/romfs2 /tmp/ygv/files /tmp/ygv/snd /tmp/ygv/snd.tsv

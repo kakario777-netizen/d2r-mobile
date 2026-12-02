@@ -15,14 +15,14 @@ def clean(e):
 FILES = ['item-names', 'item-runes', 'item-gems', 'item-nameaffixes', 'item-modifiers']
 ours = {f: json.load(open('%s/%s.json' % (OUT, f), encoding='utf-8-sig')) for f in FILES}
 mod = {f: json.load(open('%s/%s.json' % (MOD, f), encoding='utf-8-sig')) for f in FILES}
-have = set(); maxid = 0
+have = set(); maxid = 0; vids = set()
 for f in FILES:
     for e in ours[f]: have.add(e['Key']); maxid = max(maxid, e['id'])
 # 덮어쓰지 않는 원본 문자열 파일의 키(겹치면 어느 쪽이 이길지 모르므로 건너뜀)
 for f in ('ui', 'ui-controller', 'monsters', 'npcs', 'objects', 'skills', 'levels', 'shrines', 'bnet', 'vo'):
     try:
-        for e in json.loads(romfs_art.read(ROM, 'data/local/lng/strings/%s.json' % f).decode('utf-8-sig')): have.add(e['Key']); maxid = max(maxid, e['id'])
-    except Exception: pass
+        for e in json.loads(romfs_art.read(ROM, 'data/local/lng/strings/%s.json' % f).decode('utf-8-sig')): have.add(e['Key']); vids.add(e['id'])
+    except BaseException: pass
 rev = 0
 for f in ('item-names', 'item-runes'):
     m = {e['Key']: clean(e) for e in mod[f]}
@@ -33,9 +33,11 @@ for f in ('item-names', 'item-runes'):
                 if m[k].get(lang): e[lang] = m[k][lang]
             rev += 1
 add = 0
+used = {e['id'] for f in FILES for e in ours[f]} | vids
+free = (i for i in range(1, 65536) if i not in used)   # 문자열 id 는 16비트: 빈 번호를 씀
 for f in FILES:
     for e in mod[f]:
         if e['Key'] in have: continue
-        e = clean(e); maxid += 1; e['id'] = maxid; ours[f].append(e); have.add(e['Key']); add += 1
+        e = clean(e); e['id'] = next(free); ours[f].append(e); have.add(e['Key']); add += 1
 for f in FILES: json.dump(ours[f], open('%s/%s.json' % (OUT, f), 'w', encoding='utf-8-sig'), ensure_ascii=False, indent=2)
 print('원래 이름으로 %d, 빠진 키 추가 %d' % (rev, add))
