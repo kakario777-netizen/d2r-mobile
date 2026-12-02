@@ -2818,7 +2818,7 @@ static void tip_note(const uint64_t *regs) {
 static void tip_dock(const uint64_t *regs);
 void dm_ui_tooltip_obs(const uint64_t *regs) { tip_dock(regs); tip_note(regs); }   // 先按触屏规则改停靠目标，再按最终目标记占位 | First change the dock target by touch rules, then record the occupied area by the final target
 static void tip_dock(const uint64_t *regs) {
-    static int force = -2; if (force == -2) { const char *e = getenv("DM_TEST_TIPDOCK"); force = e ? atoi(e) : -1; }
+    static int force = -2; if (force == -2) { const char *e = getenv("DM_TEST_TIPDOCK"); force = e ? atoi(e) : 0; }   // 기본 꺼짐: 소지품 창에서도 창고처럼 아이템 바로 위에 설명 | off by default: tooltip right above the item as in the stash
     if (force == 0 || (force < 0 && !ui_touch_mode())) return;
     module_t *m = main_module(); uint64_t root = 0; if (!m) return; memcpy(&root, m->base + 0x2f05458, 8); if (!root) return;
     if (atomic_load(&g_pstate) & (DM_PS_BANK | DM_PS_VENDOR | DM_PS_IMBUE | DM_PS_CUBE | DM_PS_VAULT | DM_PS_DEAD)) return;

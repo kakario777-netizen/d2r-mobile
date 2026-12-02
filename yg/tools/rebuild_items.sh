@@ -19,3 +19,4 @@ python3 $Y/monsters_build.py /tmp/tb $M /tmp/ygv/drop/monstats.bin $O/levels.bin
 python3 $Y/monsters_build.py /tmp/tb $M /tmp/ygv/monstats_num.bin $O/levels.bin /tmp/tb/superuniques.bin /tmp/tb/treasureclassex.bin /tmp/ygv/mon_norm
 # 엽굵 모드 HD 그림을 새 아이템에 연결 (items.json 수정 + 추가 파일 목록 hdimg.tsv → 교체목록 뒤에 이어 붙임)
 python3 -I $Y/hdimg_build.py /tmp/ymod/x /tmp/romfs2 /tmp/ygv/newitems.txt /tmp/ygv/files/items.json /tmp/ygv/hdimg /tmp/ygv/hdimg.tsv
+python3 -I $Y/names_fix.py /tmp/ymod/x/data/local/lng/strings /tmp/ygv/files /tmp/romfs2

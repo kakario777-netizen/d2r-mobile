@@ -92,8 +92,20 @@ static const char *vu_str(uint8_t *b, const char *key) { struct { const char *k;
 // so take the last line and strip the leading color code (ÿc + one character: UTF-8 C3 BF 63, or the game's internal U+E07E = EE 81 BE); multiple lines do not fit in a cell (measured with the iOS app on Mac: the whole cell was filled by the annotation)
 static const char *vu_name(uint8_t *b, const char *key) {
     static char out[160]; const char *s = vu_str(b, key), *nl = strrchr(s, '\n'); if (nl) s = nl + 1;
-    for (;;) { if ((uint8_t)s[0] == 0xc3 && (uint8_t)s[1] == 0xbf && s[2] == 'c' && s[3]) s += 4; else if ((uint8_t)s[0] == 0xee && (uint8_t)s[1] == 0x81 && (uint8_t)s[2] == 0xbe && s[3]) s += 4; else break; }
-    strlcpy(out, s, sizeof out); return out;
+    // 색 코드는 어디에 있든 모두 뺌(엽굵 이름은 「ÿcT【ÿc@ 이름 ÿcT】ÿc4」처럼 중간에도 있음), 【이름】 꼴이면 괄호 안만, 이름 뒤 【부위】 꼬리표는 자름
+    // Strip color codes anywhere (mod names carry them mid-string); for 【name】 keep the inside; cut a trailing 【tag】
+    char t[160]; size_t n = 0;
+    while (*s && n + 1 < sizeof t) {
+        if ((uint8_t)s[0] == 0xc3 && (uint8_t)s[1] == 0xbf && s[2] == 'c' && s[3]) { s += 4; continue; }
+        if ((uint8_t)s[0] == 0xee && (uint8_t)s[1] == 0x81 && (uint8_t)s[2] == 0xbe && s[3]) { s += 4; continue; }
+        t[n++] = *s++; }
+    t[n] = 0;
+    char *a = t; while (*a == ' ') a++;
+    static const char LB[] = "\xe3\x80\x90", RB[] = "\xe3\x80\x91";
+    if (!strncmp(a, LB, 3)) { a += 3; char *e = strstr(a, RB); if (e) *e = 0; }
+    else { char *e = strstr(a, LB); if (e && e > a) *e = 0; }
+    while (*a == ' ') a++; n = strlen(a); while (n && a[n - 1] == ' ') a[--n] = 0;
+    strlcpy(out, *a ? a : t, sizeof out); return out;
 }
 // 按偏移读写控件字段之前核它确是那个类（虚表相对 main 的偏移）：「是我们自己布局里的控件」只是今天的事实，不是不变式——
 // 名字对上而类不对（布局改了类型、重建中的半成品）时按偏移取到的是别的字段。不是就不读不写，记一次红

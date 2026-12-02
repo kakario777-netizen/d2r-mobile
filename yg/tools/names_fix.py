@@ -1,0 +1,41 @@
+# 엽굵 아이템 이름을 모드 원래 이름으로 되돌리고, 모드에만 있는 문자열 키(인형·도감·닉네임 유니크 이름, 속성 설명 등)를 채움.
+# - item-names / item-runes: 앞 색 코드를 ÿc; 로 바꿔 둔 항목 → 모드 원문(모드 전용 아이콘 글자 U+E000–F8FF 만 뺌)
+# - item-gems / item-nameaffixes / item-modifiers: 우리 파일 어디에도 없는 모드 키를 그 파일에 추가(새 id 는 전체 최대값 다음부터)
+# 사용: names_fix.py <모드 strings 폴더> <우리 strings 폴더(files)> <RomFS>
+import json, re, sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'dm', 'ios', 'tools'))
+import romfs_art
+MOD, OUT, ROM = sys.argv[1:4]
+PUA = re.compile('[-]')
+def clean(e):
+    e = dict(e)
+    for lang in list(e):
+        if isinstance(e[lang], str) and lang not in ('Key',): e[lang] = PUA.sub('', e[lang])
+    return e
+FILES = ['item-names', 'item-runes', 'item-gems', 'item-nameaffixes', 'item-modifiers']
+ours = {f: json.load(open('%s/%s.json' % (OUT, f), encoding='utf-8-sig')) for f in FILES}
+mod = {f: json.load(open('%s/%s.json' % (MOD, f), encoding='utf-8-sig')) for f in FILES}
+have = set(); maxid = 0
+for f in FILES:
+    for e in ours[f]: have.add(e['Key']); maxid = max(maxid, e['id'])
+# 덮어쓰지 않는 원본 문자열 파일의 키(겹치면 어느 쪽이 이길지 모르므로 건너뜀)
+for f in ('ui', 'ui-controller', 'monsters', 'npcs', 'objects', 'skills', 'levels', 'shrines', 'bnet', 'vo'):
+    try:
+        for e in json.loads(romfs_art.read(ROM, 'data/local/lng/strings/%s.json' % f).decode('utf-8-sig')): have.add(e['Key']); maxid = max(maxid, e['id'])
+    except Exception: pass
+rev = 0
+for f in ('item-names', 'item-runes'):
+    m = {e['Key']: clean(e) for e in mod[f]}
+    for e in ours[f]:
+        k = e['Key']; v = e.get('koKR') or ''
+        if k in m and v.startswith('ÿc;') and v != m[k].get('koKR'):
+            for lang in ('koKR', 'enUS'):
+                if m[k].get(lang): e[lang] = m[k][lang]
+            rev += 1
+add = 0
+for f in FILES:
+    for e in mod[f]:
+        if e['Key'] in have: continue
+        e = clean(e); maxid += 1; e['id'] = maxid; ours[f].append(e); have.add(e['Key']); add += 1
+for f in FILES: json.dump(ours[f], open('%s/%s.json' % (OUT, f), 'w', encoding='utf-8-sig'), ensure_ascii=False, indent=2)
+print('원래 이름으로 %d, 빠진 키 추가 %d' % (rev, add))

@@ -27,10 +27,10 @@ for c in codes:
     if os.path.exists(SPR + a + '.sprite'):
         if a not in done:
             flat = re.sub(r'[^a-z0-9_]', '_', a.lower().replace('/', '_'))
-            for ext in ('.sprite', '.lowend.sprite'):
-                if os.path.exists(SPR + a + ext):
-                    shutil.copy(SPR + a + ext, out + '/' + flat + ext)
-                    lines.append('+data/hd/global/ui/items/misc/yg/%s%s\t%s/%s%s' % (flat, ext, out, flat, ext))
+            # 모바일판은 칸당 49px 그림(.sprite 하나)만 씀 → 모드의 저사양(.lowend) 그림이 그 크기와 같음
+            src = SPR + a + ('.lowend.sprite' if os.path.exists(SPR + a + '.lowend.sprite') else '.sprite')
+            shutil.copy(src, out + '/' + flat + '.sprite')
+            lines.append('+data/hd/global/ui/items/misc/yg/%s.sprite\t%s/%s.sprite' % (flat, out, flat))
             g = GND + a + '.json'
             if os.path.exists(g):
                 refs = re.findall(r'"path"\s*:\s*"([^"]+)"', open(g, encoding='utf-8-sig').read())
