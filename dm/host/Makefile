@@ -58,6 +58,7 @@ SRC=\
 	dm_namegen.c \
 	dm_padmode.c \
 	dm_pages.c \
+	dm_yglevel.c \
 	dm_potpick.c \
 	dm_pouch.c \
 	dm_cloudmerge.c \
