@@ -105,7 +105,7 @@ int dm_bits_simple(const uint8_t *bits, int len) { return len >= 4 && (bits[2] &
 //   The position is in the bit stream and a cell holds only one item, so same-byte copies elsewhere do not matter (the root cause of losing a whole page).
 // On entering the game with a pending record: settle it by the actual items in the grid with the same rule (pages_resolve).
 // When reading the side file on entry, an item (with its own identity) whose bytes also exist in the original save is logged, not removed (two items with the same bytes are possible; removing one loses it)
-#define PGN 5
+#define PGN 200   // 엽굵 모드판: 개인 창고 200페이지(헤더의 현재 페이지가 u8 이라 255 미만). 옛 파일(5페이지)은 그대로 읽힘 | yg build: 200 personal pages (current page is u8 in the header); old 5-page files still load
 typedef struct { uint8_t x, y; uint16_t len; uint8_t *bits; } pitem;
 typedef struct { int n; pitem *it; } ppage;
 static ppage g_pp[PGN]; static int g_pcur, g_pload; static char g_pchar[64];
@@ -152,6 +152,7 @@ static uint8_t *d2s_read(const char *wd, size_t *n) {   // 工作目录里本角
 int dm_pages_cur(void) { return atomic_load(&g_pcur_pub); }   // 界面读：当前第几页（0 起） | UI read: the current page number (0-based)
 int dm_pages_count(void) { return PGN; }
 void dm_pages_request_flip(int dir) { atomic_store(&g_preq, dir < 0 ? -1 : 1); }
+void dm_pages_request_jump(int d) { atomic_store(&g_preq, d); }   // 페이지 번호를 누르면 10페이지씩(끝을 넘으면 1페이지로) | tapping the page number jumps 10 pages (wraps to page 1 past the end)
 static void ppage_free(ppage *p) { for (int i = 0; i < p->n; i++) free(p->it[i].bits); free(p->it); p->n = 0; p->it = NULL; }
 static void pitem_dup(ppage *p, const pitem *it) { uint8_t *c = malloc(it->len); pitem *m = realloc(p->it, sizeof(pitem) * (size_t)(p->n + 1)); if (m) p->it = m; if (!c || !m) { free(c); return; } memcpy(c, it->bits, it->len); p->it[p->n] = *it; p->it[p->n++].bits = c; }
 static void pend_clear(void) { ppage_free(&g_pA); ppage_free(&g_pB); ppage_free(&g_pS0); }
@@ -197,9 +198,10 @@ static void pages_load(uint8_t *b, uint64_t player) {   // 进局读一次（工
     pages_clear(); const char *wd = dm_save_workdir(); if (!wd || !g_pchar[0]) return;
     char p[1200]; pages_path(p, sizeof p, wd); FILE *f = fopen(p, "rb"); if (!f) { LOG("个人仓库：%s 还没有翻过页（只有第 1 页）", g_pchar); return; }
     uint8_t h[8]; int bad = 0, tot = 0, pend = 0;   // 头：SWPG、版本（1 / 2）、当前页、有没有待定翻页记录（版本 2） | Header: SWPG, version (1 / 2), current page, whether a pending page turn record follows (version 2)
-    if (fread(h, 1, 8, f) != 8 || memcmp(h, "SWPG", 4) || (h[4] != 1 && h[4] != 2) || h[5] >= PGN) bad = 1;
-    else { g_pcur = h[5]; pend = h[4] == 2 && h[6];
-        for (int pg = 0; pg < PGN && !bad; pg++) { if (ppage_read(f, &g_pp[pg])) bad = 1; tot += g_pp[pg].n; }
+    int npg = 5;   // 판 1·2 = 5페이지 고정, 판 3 = h[7] 에 적힌 페이지 수 | versions 1/2 = fixed 5 pages, version 3 = page count in h[7]
+    if (fread(h, 1, 8, f) != 8 || memcmp(h, "SWPG", 4) || (h[4] != 1 && h[4] != 2 && h[4] != 3) || (h[4] == 3 && (npg = h[7]) > PGN) || h[5] >= PGN) bad = 1;
+    else { g_pcur = h[5]; pend = h[4] >= 2 && h[6];
+        for (int pg = 0; pg < npg && !bad; pg++) { if (ppage_read(f, &g_pp[pg])) bad = 1; tot += g_pp[pg].n; }
         if (!bad && pend) { uint8_t ft[2]; if (fread(ft, 1, 2, f) != 2 || ft[0] >= PGN || ft[1] >= PGN || fread(&g_pH0, 8, 1, f) != 1 || ppage_read(f, &g_pA) || ppage_read(f, &g_pB) || ppage_read(f, &g_pS0)) bad = 1; else { g_pfrom = ft[0]; g_pto = ft[1]; } } }
     fclose(f);
     if (bad) { LOG("【红】个人仓库：%s 坏了（读到 %d 件），只用读好的部分", p, tot); if (pend) { LOG("【红】个人仓库：待定翻页记录没读全，不落定（按已读的页槽）"); pend_clear(); pend = 0; } }
@@ -218,15 +220,16 @@ static void pages_load(uint8_t *b, uint64_t player) {   // 进局读一次（工
 static int pages_save(const char *wd) {   // 写进工作目录（临时文件再改名）；只在提交前钩子里调 | Write into the working directory (temp file then rename); called only in the pre-commit hook
     char p[1200], t[1210]; pages_path(p, sizeof p, wd); snprintf(t, sizeof t, "%s.tmp", p);
     FILE *f = fopen(t, "wb"); if (!f) return -1;
-    uint8_t h[8] = { 'S', 'W', 'P', 'G', 2, (uint8_t)g_pcur, (uint8_t)(g_ppend ? 1 : 0), 0 }; int ok = fwrite(h, 1, 8, f) == 8;
-    for (int pg = 0; pg < PGN && ok; pg++) ok = ppage_write(f, &g_pp[pg]);
+    int npg = PGN; while (npg > 5 && !g_pp[npg - 1].n && npg - 1 != g_pcur && !(g_ppend && (npg - 1 == g_pfrom || npg - 1 == g_pto))) npg--;   // 뒤쪽 빈 페이지는 안 씀 | trailing empty pages are not written
+    uint8_t h[8] = { 'S', 'W', 'P', 'G', 3, (uint8_t)g_pcur, (uint8_t)(g_ppend ? 1 : 0), (uint8_t)npg }; int ok = fwrite(h, 1, 8, f) == 8;
+    for (int pg = 0; pg < npg && ok; pg++) ok = ppage_write(f, &g_pp[pg]);
     if (ok && g_ppend) { uint8_t ft[2] = { (uint8_t)g_pfrom, (uint8_t)g_pto }; ok = fwrite(ft, 1, 2, f) == 2 && fwrite(&g_pH0, 8, 1, f) == 1 && ppage_write(f, &g_pA) && ppage_write(f, &g_pB) && ppage_write(f, &g_pS0); }
     ok = fclose(f) == 0 && ok; if (!ok || rename(t, p)) { remove(t); LOG("【红】个人仓库：写 %s 失败", p); return -1; }
     return 0;
 }
 static void pages_flip(uint8_t *b, uint64_t G, uint64_t player, int dir) {
     if (g_ppend) { LOG("个人仓库：上一次翻页还没落盘，这次不翻"); return; }
-    int tgt = g_pcur + dir; if (tgt < 0 || tgt >= PGN) return;   // 不回绕（同原版共享页） | No wrap-around (same as the original game's shared pages)
+    int tgt = g_pcur + dir; if (dir > 1 && tgt >= PGN) tgt = 0; if (tgt < 0 || tgt >= PGN || tgt == g_pcur) return;   // 不回绕（同原版共享页） | No wrap-around (same as the original game's shared pages)
     uint64_t t0 = pf_now(); pend_clear();
     uint64_t inv = *(uint64_t *)(player + 0x90), it = inv && *(uint32_t *)inv == 0x01020304 ? *(uint64_t *)(inv + 0x10) : 0, list[256]; int n = 0;
     for (int k = 0; it && k < 2048 && n < 256; k++) { uint64_t d = *(uint64_t *)(it + 0x10); if (!d) break; if (*(uint32_t *)(it + 0xc) == 0 && *(uint8_t *)(d + 0x55) == 4) list[n++] = it; it = *(uint64_t *)(d + 0xb0); }

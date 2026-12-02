@@ -1148,7 +1148,10 @@ static int ui_classify(module_t *m, uint64_t root, int x, int y, char *hit, size
     { uint64_t bk = ui_panel(root, "BankExpansionLayout"), tabs = bk && *(uint8_t *)(bk + 0x50) ? ui_find(bk, "BankTabs", 0) : 0;   // 个人页（页签 0）上的左右箭头 = 翻个人仓库页（dm_pages.c）；共享页照旧交给游戏；第六页「编年史」不用这两个原版箭头（被盖板压着，翻页条是它自己的控件，点按在 dm_vault_ui_tap 里收） | The left / right arrows on the personal page (tab 0) = turn personal stash pages (dm_pages.c); shared pages are left to the game as before; the sixth page 「编年史」(Chronicle) does not use these two original arrows (they are under the cover; the page bar is its own widget, and taps are handled in dm_vault_ui_tap)
       if (tabs && TAB_SEL(tabs) == 0) for (int k = 0; k < 2; k++) { uint64_t t = ui_find(bk, k ? "TouchStashRight" : "TouchStashLeft", 0);
           if (t && *(uint8_t *)(t + 0x50) && (((int (*)(uint64_t, uint64_t))*(uint64_t *)(*(uint64_t *)t + 0x48))(t, (uint64_t)(uint32_t)x | ((uint64_t)(uint32_t)y << 32)) & 1)) {
-              void dm_pages_request_flip(int); dm_pages_request_flip(k ? 1 : -1); snprintf(hit, hn, "个人仓库%s一页", k ? "下" : "上"); return 6; } } }
+              void dm_pages_request_flip(int); dm_pages_request_flip(k ? 1 : -1); snprintf(hit, hn, "个人仓库%s一页", k ? "下" : "上"); return 6; } }
+      if (tabs && TAB_SEL(tabs) == 0) { uint64_t pgw = ui_find(bk, "TouchPgPage", 0), t = pgw ? ui_find(pgw, "TouchPgPage_Text", 0) : 0;   // 바깥 틀은 패널 전체라 글자 칸만   // 엽굵 모드판: 페이지 번호를 누르면 10페이지 건너뛰기 | yg build: tap the page number to jump 10 pages
+          if (t && *(uint8_t *)(t + 0x50) && (((int (*)(uint64_t, uint64_t))*(uint64_t *)(*(uint64_t *)t + 0x48))(t, (uint64_t)(uint32_t)x | ((uint64_t)(uint32_t)y << 32)) & 1)) {
+              void dm_pages_request_jump(int); dm_pages_request_jump(10); snprintf(hit, hn, "个人仓库跳 10 页"); return 6; } } }
     return ui_classify0(m, root, x, y, hit, hn);
 }
 static int ui_classify0(module_t *m, uint64_t root, int x, int y, char *hit, size_t hn) {
