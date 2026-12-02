@@ -67,6 +67,7 @@ out = bytearray(struct.pack('<I', vn + len(new))) + van[4:4 + vn * R]
 for r in new: out += enc(mh, r, stat)
 open(OUTB, 'wb').write(out)
 if EXT:   # 다른 빌더(유니크·큐브 등)가 쓸 확장 txt: 원본 줄 + 새 줄(모드 열 순서를 원본 열에 맞춤)
+    if os.path.lexists(EXT): os.remove(EXT)   # /tmp/tbx 의 파일은 원본으로 이어진 링크일 수 있음 → 원본을 덮지 않게 링크를 끊고 씀
     with open(EXT, 'w', encoding='latin1', newline='') as f:
         f.write('\t'.join(vh) + '\r\n')
         for r in vr: f.write('\t'.join(r) + '\r\n')

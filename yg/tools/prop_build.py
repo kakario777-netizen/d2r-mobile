@@ -32,6 +32,7 @@ nost = sorted({r[mh.index('stat%d' % k)] for r in new for k in range(1, 8) if r[
 out = bytearray(struct.pack('<I', vn + len(new))) + orig[4:4 + vn * R]
 for i, r in enumerate(new): out += enc(mh, r, vn + i)
 open(OUTB, 'wb').write(out)
+if os.path.lexists(EXT): os.remove(EXT)   # /tmp/tbx 의 파일은 원본으로 이어진 링크일 수 있음 → 원본을 덮지 않게 링크를 끊고 씀
 with open(EXT, 'w', encoding='latin1', newline='') as f:
     f.write('\t'.join(vh) + '\r\n')
     for r in vr: f.write('\t'.join(r) + '\r\n')
