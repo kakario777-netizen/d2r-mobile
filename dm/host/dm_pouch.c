@@ -423,6 +423,7 @@ static void ui_pump(void) {
     // All of the pouch widgets are inserted into the inventory layout (pouch_layout.py): first get the inventory panel (a direct child of the UI root, dm_widget.h), then search inside it; when the inventory is not open, the whole UI tree is not scanned
     uint64_t root = *(uint64_t *)(B + 0x2f05458), inv = root ? dm_ui_top(root, "PlayerInventoryExpansionLayout") : 0, boxw = inv ? find_w(inv, "TouchPouchBox", 3) : 0;
     if (dm_ui_top_chk_on()) { uint64_t old = root ? find_w(root, "TouchPouchBox", 2) : 0; if (old != boxw) { static int k; if (k++ < 20) LOG("【红】百宝囊对拍：TouchPouchBox 新找法 %#llx、旧找法 %#llx", (unsigned long long)boxw, (unsigned long long)old); } }
+    { static int was; void dm_charm_inv_closed(void); if (was && !inv) dm_charm_inv_closed(); was = inv != 0; }   // 엽굵 부적 소지품: 인벤토리 닫힘 → 소지품 화면으로(dm_charm.c)
     if (!boxw) return;
     int gp = dm_custom_get("gem_pick"), sb = dm_custom_get("store_btn");
     static int yg = -1; if (yg < 0) yg = getenv("DM_YG") != NULL;   // 엽굵: 격자가 길어 격자 오른쪽 빈 띠로(yg/tools/inv_build.py 와 같은 좌표) | yg: right strip beside the taller grid

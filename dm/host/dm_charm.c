@@ -20,7 +20,10 @@ int dm_item_write(uint8_t *b, uint64_t it, uint8_t *buf);   // dm_pages.c
 uint64_t dm_item_make(uint8_t *b, uint64_t G, uint64_t room, const uint8_t *buf, int len, int *socks_out);
 void dm_game_notice(uint8_t *main_base, const char *text);   // dm_pouch.c
 int dm_request_save(void);   // diag.c
-static atomic_int g_req;
+static atomic_int g_req, g_sw, g_auto;   // 요청 / 지금 부적 소지품이 보이는 중 / 닫힐 때 자동으로 되돌리기 요청 | request / bag view shown / auto swap-back on close
+// 평소엔 소지품 화면: 부적 소지품을 연 채 인벤토리를 닫으면 자동으로 되돌린다(dm_pouch.c ui_pump 가 닫힘을 알려 줌).
+//   앱이 강제 종료되면 바뀐 채 저장될 수 있다 → 그땐 부적함을 한 번 더 누르면 된다. | normally the inventory view; closing the panel swaps back.
+void dm_charm_inv_closed(void) { if (atomic_load(&g_sw)) { atomic_store(&g_auto, 1); atomic_store(&g_req, 1); } }
 
 void dm_charm_on_uimsg(const char *cat, const char *act, const char *arg) {   // diag.c 화면 메시지 콜백 | UI message callback
     if (cat && act && arg && !strcmp(cat, "PanelManager") && !strcmp(act, "ClosePanel") && !strcmp(arg, "TouchCharm")) atomic_store(&g_req, 1);
@@ -53,7 +56,7 @@ void dm_charm_srv_tick(uint8_t *b, uint64_t G, uint64_t player) {   // 서버 �
             else { if (c.y < HALF && c.y + h > HALF) cross++; L[n++] = c; } }
         it = *(uint64_t *)(d + 0xb0); }
     if (odd) { LOG("【红】부적 소지품：격자 밖 좌표 물건 %d개 → 안 바꿈(격자가 10×16 이 아님?)", odd); dm_game_notice(b, "부적 소지품을 열 수 없어요 (인벤토리 크기가 맞지 않음)"); return; }
-    if (cross) { dm_game_notice(b, "소지품 아래쪽 경계에 걸친 물건을 위로 옮긴 뒤 다시 눌러 주세요"); LOG("부적 소지품：경계에 걸친 물건 %d개 → 안 바꿈", cross); return; }
+    if (cross) { atomic_store(&g_auto, 0); dm_game_notice(b, "8번째 줄 아래로 걸친 물건을 위로 옮긴 뒤 다시 눌러 주세요"); LOG("부적 소지품：경계에 걸친 물건 %d개 → 안 바꿈", cross); return; }
     static uint8_t buf[VBYTES]; int i;
     for (i = 0; i < n; i++) { int len = dm_item_write(b, L[i].it, buf); if (!len || !(L[i].bits = malloc((size_t)len))) break; memcpy(L[i].bits, buf, (size_t)len); L[i].len = len; }
     if (i < n) { for (int j = 0; j < i; j++) free(L[j].bits); LOG("【红】부적 소지품：%d번째 비트스트림 못 씀 → 안 바꿈", i + 1); return; }
@@ -68,7 +71,10 @@ void dm_charm_srv_tick(uint8_t *b, uint64_t G, uint64_t player) {   // 서버 �
             if (put) back++; else { rescue(c); lost++; } }
         free(c->bits); c->bits = NULL; }
     ((void (*)(uint64_t, int))(b + 0x5cadb0))(player, 1);
-    int sv = dm_request_save();
-    LOG("부적 소지품：%d개 맞바꿈, 원래/빈 자리 %d개, 못 놓음 %d개, 저장 요청 → %d", ok, back, lost, sv);
-    dm_game_notice(b, lost ? "부적 소지품 전환 중 문제가 있었어요 (로그 확인)" : "소지품 ↔ 부적 소지품을 바꿨어요 (부적은 어느 쪽에 있어도 효과가 있어요)");
+    int now = !atomic_load(&g_sw), sv = now ? 0 : dm_request_save(), au = atomic_exchange(&g_auto, 0);   // 소지품 화면으로 돌아왔을 때만 저장 | save only in the normal view
+    atomic_store(&g_sw, now);
+    LOG("부적 소지품：%d개 맞바꿈, 원래/빈 자리 %d개, 못 놓음 %d개, 지금 %s%s, 저장 요청 → %d", ok, back, lost, now ? "부적 소지품" : "소지품", au ? "(닫혀서 자동)" : "", sv);
+    if (lost) dm_game_notice(b, "부적 소지품 전환 중 문제가 있었어요 (로그 확인)");
+    else if (now) dm_game_notice(b, "부적 소지품을 열었어요 (인벤토리를 닫으면 소지품으로 돌아와요)");
+    else if (!au) dm_game_notice(b, "소지품으로 돌아왔어요");
 }
