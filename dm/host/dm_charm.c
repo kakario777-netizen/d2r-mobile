@@ -62,22 +62,27 @@ void dm_charm_srv_tick(uint8_t *b, uint64_t G, uint64_t player) {   // 서버 �
         it = *(uint64_t *)(d + 0xb0); }
     if (odd) { LOG("【红】부적 소지품：격자 밖 좌표 물건 %d개 → 안 바꿈(격자가 10×16 이 아님?)", odd); dm_game_notice(b, "부적 소지품을 열 수 없어요 (인벤토리 크기가 맞지 않음)"); return; }
     // 8·9번째 줄 경계에 걸친 물건(세로 2칸 이상)도 안내 없이 그대로 바꾼다: 맨 나중에 반대쪽 칸의 빈 자리로 | items across the boundary go last, into a free spot of the other half
-    static uint8_t buf[VBYTES]; int i;
+    // 먼저 자리를 전부 계산해 본다: 하나라도 못 들어가면 아무것도 안 건드림(꽉 찼을 때 밀리거나 사라지지 않게) | plan every spot first; touch nothing unless all fit
+    static uint8_t occ[2 * HALF][10]; static int PX[256], PY[256]; memset(occ, 0, sizeof occ); int i, nofit = 0;
+    for (int pass = 0; pass < 2; pass++) for (i = 0; i < n; i++) { citem *c = &L[i]; int cr = c->y < HALF && c->y + c->h > HALF; if (cr != pass) continue;
+        int ny = c->y < HALF ? c->y + HALF : c->y - HALF, put = 0, px = c->x, py = ny;
+        if (!cr && fits(occ, c->x, ny, c->w, c->h)) put = 1;
+        int lo = c->y < HALF ? HALF : 0, hi = lo + HALF;   // 경계에 걸친 물건: 원래 가야 할 쪽 반의 빈 자리 → 아무 데나 | boundary items: the half they belong to, then anywhere
+        for (int t = 0; t < 2 && !put; t++, lo = 0, hi = 2 * HALF)
+            for (int y = lo; y + c->h <= hi && !put; y++) for (int x = 0; x + c->w <= 10 && !put; x++) if (fits(occ, x, y, c->w, c->h)) { put = 1; px = x; py = y; }
+        if (!put) { nofit++; continue; }
+        PX[i] = px; PY[i] = py; for (int y = py; y < py + c->h; y++) for (int x = px; x < px + c->w; x++) occ[y][x] = 1; }
+    if (nofit) { atomic_store(&g_auto, 0); LOG("부적 소지품：자리 계산에서 %d개가 안 들어감 → 안 바꿈", nofit); dm_game_notice(b, "인벤토리가 꽉 차서 바꿀 수 없어요"); return; }
+    static uint8_t buf[VBYTES];
     for (i = 0; i < n; i++) { int len = dm_item_write(b, L[i].it, buf); if (!len || !(L[i].bits = malloc((size_t)len))) break; memcpy(L[i].bits, buf, (size_t)len); L[i].len = len; }
     if (i < n) { for (int j = 0; j < i; j++) free(L[j].bits); LOG("【红】부적 소지품：%d번째 비트스트림 못 씀 → 안 바꿈", i + 1); return; }
     for (i = 0; i < n; i++) { uint64_t x = L[i].it;
         ((void (*)(uint64_t))(b + 0x55e430))(x); ((void (*)(uint64_t, uint64_t, uint64_t, int, int, int, int, int, int))(b + 0x642f70))(G, player, x, 0x20, 4, 0, 0, L[i].y, L[i].x); ((void (*)(uint64_t, uint64_t))(b + 0x658be0))(G, x); }
-    int ok = 0, back = 0, lost = 0; static uint8_t occ[2 * HALF][10]; memset(occ, 0, sizeof occ);
-    for (int pass = 0; pass < 2; pass++) for (i = 0; i < n; i++) { citem *c = &L[i]; int cr = c->y < HALF && c->y + c->h > HALF; if (cr != pass) continue;
-        int ny = c->y < HALF ? c->y + HALF : c->y - HALF, put = 0, px = c->x, py = ny;
-        if (!cr && fits(occ, c->x, ny, c->w, c->h) && place_at(b, G, player, c, c->x, ny)) { put = 1; ok++; }
-        // 빈 자리: 원래 가야 할 쪽 반 → 아무 데나 | free spot: the half it belongs to, then anywhere
-        int lo = c->y < HALF ? HALF : 0, hi = lo + HALF;
-        for (int t = 0; t < 2 && !put; t++, lo = 0, hi = 2 * HALF)
-            for (int y = lo; y + c->h <= hi && !put; y++) for (int x = 0; x + c->w <= 10 && !put; x++)
-                if (fits(occ, x, y, c->w, c->h) && place_at(b, G, player, c, x, y)) { put = 1; back++; px = x; py = y; }
-        if (put) for (int y = py; y < py + c->h; y++) for (int x = px; x < px + c->w; x++) occ[y][x] = 1;
-        else { rescue(c); lost++; }
+    int ok = 0, back = 0, lost = 0;
+    for (i = 0; i < n; i++) { citem *c = &L[i];
+        if (place_at(b, G, player, c, PX[i], PY[i])) ok++;
+        else { int put = 0; for (int y = 0; y + c->h <= 2 * HALF && !put; y++) for (int x = 0; x + c->w <= 10 && !put; x++) put = place_at(b, G, player, c, x, y);
+            if (put) back++; else { rescue(c); lost++; } }
         free(c->bits); c->bits = NULL; }
     ((void (*)(uint64_t, int))(b + 0x5cadb0))(player, 1);
     int now = !atomic_load(&g_sw), sv = now ? 0 : dm_request_save(), au = atomic_exchange(&g_auto, 0);   // 소지품 화면으로 돌아왔을 때만 저장 | save only in the normal view
@@ -86,4 +91,18 @@ void dm_charm_srv_tick(uint8_t *b, uint64_t G, uint64_t player) {   // 서버 �
     if (lost) dm_game_notice(b, "부적 소지품 전환 중 문제가 있었어요 (로그 확인)");
     else if (now) dm_game_notice(b, "부적 소지품을 열었어요 (인벤토리를 닫으면 소지품으로 돌아와요)");
     else if (!au) dm_game_notice(b, "소지품으로 돌아왔어요");
+}
+
+// 놓기 판정 두 곳(0x5602xx 겹침 수 / 0x560470 범위·바꿔 들기)의 격자 얻기 bl 0x55ff70 을 대신 부른다(patch_nso.py svc #0x91/#0x92).
+// 엽굵 10×16 캐릭터 격자에서 물건이 8·9번째 줄 경계에 걸치는 자리면 격자 없음을 돌려줘 원래 함수가 "못 놓음"으로 끝나게 한다 → 경계에 아예 안 놓인다.
+// y = w21, 높이 = w24(0x91) / w27(0x92) — 두 함수 모두 그 레지스터에 담아 둔 채로 부른다(디스어셈블 확인).
+// The two placement checks' grid lookup: on the yg 10x16 character grid a spot across rows 8/9 returns no grid, so the original function answers "can't place".
+void svc_inv_fit(uint64_t *regs, int hreg) {
+    static uint8_t *B; static int yg = -1;
+    if (!B) { for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) B = (uint8_t *)g_mod[i].base; }
+    if (yg < 0) yg = getenv("DM_YG") != NULL;
+    uint64_t g = ((uint64_t (*)(uint64_t, uint64_t, uint64_t))(B + 0x55ff70))(regs[0], regs[1], regs[2]); regs[0] = g;
+    if (!g || !yg || *(uint8_t *)(g + 0x10) != 10 || *(uint8_t *)(g + 0x11) != 2 * HALF) return;
+    int y = (int)(int32_t)regs[21], h = (int)(int32_t)regs[hreg];
+    if (y < HALF && y + h > HALF) regs[0] = 0;
 }

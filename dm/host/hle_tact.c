@@ -297,6 +297,7 @@ uint64_t svc_host_call(int num, uint64_t *regs) {
     case SVC_HOST_MERC_SLOT_CL: { void svc_merc_slot_cl(uint64_t *); svc_merc_slot_cl(regs); return 1; }
     case SVC_HOST_CAM_AHEAD: { void svc_cam_ahead(uint64_t *); svc_cam_ahead(regs); return 1; }
     case SVC_HOST_LEGEND_APPEND: { void svc_legend_append(uint64_t *); svc_legend_append(regs); return 1; }
+    case SVC_HOST_INV_FIT_A: case SVC_HOST_INV_FIT_B: { void svc_inv_fit(uint64_t *, int); svc_inv_fit(regs, num == SVC_HOST_INV_FIT_A ? 24 : 27); return 1; }   // 엽굵 부적 소지품 경계(dm_charm.c)
     }
     return 0;
 }
