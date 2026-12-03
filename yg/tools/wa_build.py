@@ -89,7 +89,7 @@ for t, cat in (('weapons', 'weapon'), ('armor', 'armor')):
         for col, o in STR:
             v = (g.get(col) or ('xxx' if col in ('NightmareUpgrade', 'HellUpgrade') else '')).encode('latin1')[:4]
             if col in ('wclass', '2handedwclass', 'TMogType') and not v: continue
-            b[o:o + 4] = bytes(4); b[o:o + len(v)] = v
+            b[o:o + 4] = (v + b'    ')[:4] if v else bytes(4)   # 원본처럼 3글자 코드는 공백으로 채움(\0 이면 코드 찾기 실패 → 도박 표 읽다 게임 중단, 세이브도 깨짐)
         ti = tidx(g['type']); t2 = tidx(g['type2']) if g['type2'] else 0
         if ti is None: continue
         struct.pack_into('<HH', b, 302, ti, t2 or 0)
