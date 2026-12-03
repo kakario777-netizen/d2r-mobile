@@ -425,8 +425,10 @@ static void ui_pump(void) {
     if (dm_ui_top_chk_on()) { uint64_t old = root ? find_w(root, "TouchPouchBox", 2) : 0; if (old != boxw) { static int k; if (k++ < 20) LOG("【红】百宝囊对拍：TouchPouchBox 新找法 %#llx、旧找法 %#llx", (unsigned long long)boxw, (unsigned long long)old); } }
     if (!boxw) return;
     int gp = dm_custom_get("gem_pick"), sb = dm_custom_get("store_btn");
-    w_move(find_w(boxw, "TouchPouch", 1), gp ? 222 : 99999, 1294); w_move(find_w(boxw, "TouchPouchIcon", 1), gp ? 246 : 99999, 1310); w_move(find_w(boxw, "TouchPouchCount", 1), gp ? 350 : 99999, 1294);
-    w_move(find_w(boxw, "TouchStore", 1), sb ? 916 : 99999, 1323);
+    static int yg = -1; if (yg < 0) yg = getenv("DM_YG") != NULL;   // 엽굵: 격자가 길어 격자 오른쪽 빈 띠로(yg/tools/inv_build.py 와 같은 좌표) | yg: right strip beside the taller grid
+    const int px = yg ? 1187 : 222, py = yg ? 800 : 1294, ix = yg ? 1197 : 246, iy = yg ? 809 : 1310, cx = yg ? 1255 : 350, sx = yg ? 1187 : 916, sy = yg ? 700 : 1323;
+    w_move(find_w(boxw, "TouchPouch", 1), gp ? px : 99999, py); w_move(find_w(boxw, "TouchPouchIcon", 1), gp ? ix : 99999, iy); w_move(find_w(boxw, "TouchPouchCount", 1), gp ? cx : 99999, py);
+    w_move(find_w(boxw, "TouchStore", 1), sb ? sx : 99999, sy);
     static int shown = -1; int gen = atomic_load(&g_ugen); if (gen != shown) { char n[16]; snprintf(n, sizeof n, "%d", atomic_load(&g_ucount)); w_text(find_w(boxw, "TouchPouchCount", 1), n); shown = gen; if (g_tip) tip_show(root, 1); }
     if (atomic_exchange(&g_pouch_tap, 0)) tip_show(root, !g_tip);
     if (g_tip) tip_show(root, 1);   // 文字控件量尺寸要晚一两帧（fitToText）：开着时每帧对齐 | Text widgets measure their size a frame or two late (fitToText): align every frame while open

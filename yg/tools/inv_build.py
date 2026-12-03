@@ -31,7 +31,7 @@ for i, r in enumerate(vr):
     for b, off in BLK:
         for k, c in enumerate(('Left', 'Right', 'Top', 'Bottom')): struct.pack_into('<i', B, o + off + 4 * k, num(g[b + c]))
         if b == 'grid':
-            B[o + 16] = num(g['gridX']) & 0xff; B[o + 17] = num(g['gridY']) & 0xff
+            B[o + 16] = num(g['gridX']) & 0xff; B[o + 17] = (16 if base in CLS else num(g['gridY'])) & 0xff   # 캐릭터: 10×16(위 8줄 소지품 + 아래 8줄 부적 소지품, dm/host/dm_charm.c)
             B[o + 36] = num(g['gridBoxWidth']) & 0xff; B[o + 37] = num(g['gridBoxHeight']) & 0xff
         elif b != 'inv':
             B[o + off + 16] = num(g[b + 'Width']) & 0xff; B[o + off + 17] = num(g[b + 'Height']) & 0xff
@@ -43,6 +43,7 @@ DROP = {c['name'] for c in L['children'] if c['name'].startswith('hudStr')}   # 
 L['children'] = [c for c in L['children'] if c['name'] not in DROP]
 for c in L['children']:
     if c['name'] == 'background': c['fields']['filename'] = 'Controller/Panel/InventoryPanel/V2/yg/InventoryBG2'
+    if c['name'] == 'grid': c['fields']['cellCount'] = {'x': 10, 'y': 8}   # 화면엔 위 8줄만(아래 8줄 = 부적 소지품)
 arm = {c['name']: c['fields']['rect'] for c in L['children'] if c['name'] in ('background_right_arm', 'background_left_arm')}
 json.dump(L, open(OUT + '/inv_xt.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 lines.append('data/global/ui/layouts/xtouch_lay/playerinventoryexpansionlayouthd.json\t%s/inv_xt.json' % OUT)
@@ -54,6 +55,15 @@ for w, key in (('weaponswap_right_arm', 'background_right_arm'), ('weaponswap_le
     a = arm[key]
     t, k = re.subn(r'("name": "%s",\s*"fields": \{.*?"rect": \{ "x": )\d+(, "y": )\d+' % w, lambda m: m.group(1) + str(a['x']) + m.group(2) + str(a['y']), t, count=1, flags=re.S)
     assert k == 1, w
+# 백보낭·보관 버튼은 격자 오른쪽 빈 띠로(호스트 dm_pouch.c 도 엽굵 모드에서 같은 좌표), 그 위에 「부적함」버튼(dm_charm.c)
+t, k1 = re.subn(r'("name": "TouchPouch", "fields": \{ "rect": \{ "x": )\d+, "y": \d+, "width": 280, "height": 128 \}', r'\g<1>1187, "y": 800, "width": 280, "height": 128, "scale": 0.66 }', t)
+t, k2 = re.subn(r'("name": "TouchPouchIcon", "fields": \{ "rect": \{ "x": )\d+, "y": \d+, "scale": 0.95 \}', r'\g<1>1197, "y": 809, "scale": 0.62 }', t)
+t, k3 = re.subn(r'("name": "TouchPouchCount", "fields": \{ "rect": \{ "x": )\d+, "y": \d+, "width": 140, "height": 128 \}', r'\g<1>1255, "y": 800, "width": 110, "height": 85 }', t)
+t, k4 = re.subn(r'("name": "TouchStore", "fields": \{ "rect": \{ "x": )\d+, "y": \d+, "width": 366, "scale": 0.74 \}', r'\g<1>1187, "y": 700, "width": 366, "scale": 0.5 }', t)
+charm = ('            { "type": "ButtonWidget", "name": "TouchCharm", "fields": { "rect": { "x": 1187, "y": 600, "width": 366, "scale": 0.5 }, "filename": "FrontEnd/HD/Final/FrontEnd_ButtonSmall", "hoveredFrame": 1, '
+         '"textString": "부적함", "textColor": "$LightButtonTextColor", "text/style": "$StyleFEButtonText", "onClickMessage": "PanelManager:ClosePanel:TouchCharm" } },\n')
+i = t.index('            { "type": "ButtonWidget", "name": "TouchStore"'); t = t[:i] + charm + t[i:]
+assert k1 == k2 == k3 == k4 == 1, (k1, k2, k3, k4)
 open(OUT + '/inv_0t.json', 'w', encoding='utf-8').write(t)
 lines.append('data/global/ui/layouts/0touch_console_switch_lay/playerinventoryexpansionlayouthd.json\t%s/inv_0t.json' % OUT)
 # 큐브 화면(13×13): 터치판 큐브 화면에 엽굵 배경·격자 위치, 큐브 안 변환 버튼은 격자 아래로

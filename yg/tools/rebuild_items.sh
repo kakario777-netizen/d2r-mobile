@@ -31,6 +31,8 @@ rm /tmp/tbx/uniqueitems.txt; cp /tmp/ygv/uniq_ext.txt /tmp/tbx/uniqueitems.txt
 python3 $Y/cube_build.py /tmp/tbx /tmp/ygv/cubemain_plus.txt /tmp/tb/cubemain.bin $O/cubemain.bin 2>&1 | tail -1 | cut -c1-60
 python3 $Y/monsters_build.py /tmp/tb $M /tmp/ygv/drop/monstats.bin $O/levels.bin /tmp/ygv/drop/superuniques.bin $O/treasureclassex.bin /tmp/ygv/mon_drop
 python3 $Y/monsters_build.py /tmp/tb $M /tmp/ygv/monstats_num.bin $O/levels.bin /tmp/tb/superuniques.bin /tmp/tb/treasureclassex.bin /tmp/ygv/mon_norm
+# 엽굵 몬스터 특성(monprop) + 몬스터마다 특성 번호 연결
+python3 $Y/monprop_build.py /tmp/tb /tmp/tbx $M /tmp/ygv/mon_drop/monstats.bin /tmp/ygv/mon_norm/monstats.bin -o /tmp/ygv/files | tail -1
 # 엽굵 모드 HD 그림을 새 아이템에 연결 (items.json 수정 + 추가 파일 목록 hdimg.tsv → 교체목록 뒤에 이어 붙임)
 python3 -I $Y/hdimg_build.py /tmp/ymod/x /tmp/romfs2 /tmp/ygv/newitems.txt /tmp/ygv/files/items.json /tmp/ygv/hdimg /tmp/ygv/hdimg.tsv
 # 엽굵 새 유니크 전용 그림(uniques.json) → /tmp/ygv/uimg.tsv
