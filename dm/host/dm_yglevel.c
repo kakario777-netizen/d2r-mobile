@@ -72,7 +72,7 @@ static void walk(uint8_t *b, uint64_t w, int dep) {
     for (uint64_t i = 0; i < n; i++) walk(b, *(uint64_t *)(ch + 8 * i), dep + 1);
 }
 void dm_yglevel_pump(uint8_t *b, uint64_t root) {   // 게임 주 스레드, 매 프레임(dm_cursor.c UI 펌프 끝)
-    static int yg = -1; if (yg < 0) yg = getenv("DM_YG") != NULL; if (!yg || !b || !root) return;
+    static int yg = -1; if (yg < 0) yg = getenv("DM_YG") != NULL && getenv("DM_YG_CSLEVEL") != NULL; if (!yg || !b || !root) return;   // 시작 튕김 조사 중: 일단 꺼 둠(DM_YG_CSLEVEL 로만 켬)
     uint64_t cs = yfind(root, "CharacterSelectPanel", 0);
     static int was; int vis = cs && *(uint8_t *)(cs + 0x50);
     if (vis && !was) g_nc = 0;   // 선택창을 새로 열 때마다 다시 읽음(레벨업 반영)

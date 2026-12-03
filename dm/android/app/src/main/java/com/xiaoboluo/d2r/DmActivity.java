@@ -446,11 +446,24 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
             }).show();
     }
 
+    // 지난 실행의 로그(boot.log)를 Download/S2X/D2R Mobile/yg/boot_last.log 로 복사 — 튕겼을 때 원인 확인용
+    private void copyLastLog(File dir) {
+        try {
+            File ext = getExternalFilesDir(null);
+            File[] cands = { new File(new File(getFilesDir(), "dm"), "boot.log"), ext == null ? null : new File(new File(ext, "dm"), "boot.log") };
+            File best = null; for (File f : cands) if (f != null && f.isFile() && (best == null || f.lastModified() > best.lastModified())) best = f;
+            if (best == null) return;
+            dir.mkdirs(); long n = best.length(), skip = Math.max(0, n - 2_000_000);
+            try (java.io.RandomAccessFile in = new java.io.RandomAccessFile(best, "r"); java.io.FileOutputStream out = new java.io.FileOutputStream(new File(dir, "boot_last.log"))) {
+                in.seek(skip); byte[] buf = new byte[65536]; int r; while ((r = in.read(buf)) > 0) out.write(buf, 0, r); }
+        } catch (Throwable ignored) {}
+    }
+
     private void startHost() {
         if (bootFailure != 0) { showBootFailure(); return; }
         if (started || importing || !resumed || !ensureFileAccess()) return;
         File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-        if (!libraryLoaded && !savesTransferred) { savesTransferred = true; transferSaves(new File(downloads, "S2X/D2R Mobile")); }
+        if (!libraryLoaded && !savesTransferred) { savesTransferred = true; copyLastLog(new File(downloads, "S2X/D2R Mobile/yg")); transferSaves(new File(downloads, "S2X/D2R Mobile")); }
         if (!libraryLoaded && !ensureImported(new File(downloads, "S2X/D2R Mobile/android"))) return;
         if (!libraryLoaded && ygMode < 0) { askYgMode(); return; }
         if (gameFrame.getParent() == null) setContentView(gameFrame);
