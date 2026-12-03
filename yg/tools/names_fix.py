@@ -58,5 +58,26 @@ for f in FILES:
     for e in ours[f]:
         for lang in list(e):
             if lang not in ('Key', 'id') and isinstance(e[lang], str): e[lang] = PUA.sub('', e[lang])
+# 모드 원래 id 가 아닌 줄(모드 id 가 16비트를 넘거나 새로 넣은 키)은 전부 높은 빈 구간으로 옮김.
+# 예전엔 1번부터 빈 번호를 채웠는데, 원본 ui.json 등 한국어 글자 파일은 여기 RomFS 에 없는 묶음(27번)에 있어 못 읽으니
+# 낮은 번호가 원본 메뉴 글자 id 와 겹침 → 게임 글자 전체가 깨지고 그 글자를 그리느라 렉(데이터 31 실측). 모드 파일 어디에도 안 쓰는 37038–46534 구간만 씀
+vanv = set(vids)   # 여기서 읽히는 원본 id(keybinds 등)
+modid = {}
+for f in os.listdir(MOD):
+    if f.endswith('.json'):
+        try:
+            for e in json.load(open('%s/%s' % (MOD, f), encoding='utf-8-sig')):
+                if isinstance(e, dict) and 'id' in e: modid.setdefault(e['Key'], e['id']); vids.add(e['id'])
+        except Exception: pass
+band = iter(i for i in range(37038, 46535) if i not in vids)
+moved = 0; taken = {e['id'] for f in FILES for e in ours[f] if modid.get(e['Key']) == e['id']}
+for f in FILES:
+    for e in ours[f]:
+        m = modid.get(e['Key'])
+        if m is None or m == e['id']: continue   # 모드에 없는 키(원본 그대로) / 이미 모드 id
+        if m <= 65535 and m not in taken and m not in vanv: e['id'] = m   # 모드가 쓰던 id 로 되돌림
+        else: e['id'] = next(band)
+        taken.add(e['id']); moved += 1
+print('높은 구간으로 옮긴 id %d' % moved)
 for f in FILES: json.dump(ours[f], open('%s/%s.json' % (OUT, f), 'w', encoding='utf-8-sig'), ensure_ascii=False, indent=2)
 print('원래 이름으로 %d, 빠진 키 추가 %d' % (rev, add))
