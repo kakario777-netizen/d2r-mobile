@@ -84,5 +84,6 @@ for f in IDF:
         want = vkey[e['Key']] if e['Key'] in vkey else next(nid)
         if want != e['id']: e['id'] = want; moved += 1
 print('문자열 id: 원본 키 원본 id, 엽굵 키는 원본 최대 %d 아래 빈 번호 (바꾼 줄 %d)' % (max(vall), moved))
+for f in IDF: ours[f].sort(key=lambda e: e['id'])   # 원본 파일처럼 id 오름차순(게임이 정렬돼 있다고 보고 찾음: 안 하면 엉뚱한 글자·빈칸, 데이터 34 실측)
 for f in IDF: json.dump(ours[f], open('%s/%s.json' % (OUT, f), 'w', encoding='utf-8-sig'), ensure_ascii=False, indent=2)
 print('원래 이름으로 %d, 빠진 키 추가 %d' % (rev, add))
