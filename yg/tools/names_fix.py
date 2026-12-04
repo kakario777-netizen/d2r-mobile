@@ -75,7 +75,7 @@ for l in open(MAN, encoding='utf-8'):
             if isinstance(e, dict) and 'id' in e and 'Key' in e: vkey.setdefault(e['Key'], e['id']); vall.add(e['id'])
     except Exception: pass
 assert len(vall) > 5000, '원본 문자열 id 를 못 읽음(base_manifest 경로 확인)'
-nid = iter(range(max(vall) + 1, 32768)); moved = 0
+nid = iter(i for i in range(1, max(vall)) if i not in vall); moved = 0   # 원본 최대 id 아래의 빈 번호(원본 id 전부를 알고 있으니 안 겹침). 최대값 위(27023~)를 쓰면 메뉴 글자가 깨짐(데이터 33 실측)
 IDF = FILES + ['shrines', 'levels', 'monsters']   # 우리가 덮어쓰는 문자열 파일 전부
 for f in IDF:
     if f not in ours: ours[f] = json.load(open('%s/%s.json' % (OUT, f), encoding='utf-8-sig'))
@@ -83,6 +83,6 @@ for f in IDF:
     for e in ours[f]:
         want = vkey[e['Key']] if e['Key'] in vkey else next(nid)
         if want != e['id']: e['id'] = want; moved += 1
-print('문자열 id: 원본 키 원본 id, 엽굵 키 %d–32767 (바꾼 줄 %d)' % (max(vall) + 1, moved))
+print('문자열 id: 원본 키 원본 id, 엽굵 키는 원본 최대 %d 아래 빈 번호 (바꾼 줄 %d)' % (max(vall), moved))
 for f in IDF: json.dump(ours[f], open('%s/%s.json' % (OUT, f), 'w', encoding='utf-8-sig'), ensure_ascii=False, indent=2)
 print('원래 이름으로 %d, 빠진 키 추가 %d' % (rev, add))
