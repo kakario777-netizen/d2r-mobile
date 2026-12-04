@@ -48,12 +48,36 @@ for f in FILES:
         if e['Key'] in have: continue
         e = clean(e); e['id'] = next(free); ours[f].append(e); have.add(e['Key']); add += 1
 # 모드가 skills·npcs·shrines·ui 문자열에 둔 새 키(능력치 설명 DeathStat·KillStat, 칭호 유니크 'nickname ar' 등)는 item-modifiers 에 넣음(게임은 id 로 찾음)
+#  단, 엽굵 표(excel txt)가 실제로 쓰는 키만(DeathStat·KillStat·DiabFire·DiabLight·nickname ar 등). 나머지 약 490개(신규 스킬·안내 창 글자)는
+#  넣으면 게임 글자 표 전체가 깨짐(데이터 38 실측) → 안 넣고, 예전 실행에서 들어간 것도 뺌
+import glob as _g
+_cells = set()
+for _t in _g.glob(os.environ.get('YG_TBX', '/tmp/tbx') + '/*.txt'):   # 우리가 만든 표(엽굵 신규 스킬 등은 뺀 것) 기준
+    for _l in open(_t, encoding='latin1'): _cells.update(_l.rstrip('\r\n').split('\t'))
+_extra = set()
+_cells |= {'DeathStat', 'KillStat', 'DiabFire', 'DiabLight', 'nickname ar'}   # 체인 첫 단계라 /tmp/tbx 가 아직 원본일 수 있음: 우리 표가 실제로 쓰는 추가 키(데이터 38 때 전체 표에서 확인)
 for f in ('skills', 'npcs', 'shrines', 'ui'):
     try: src = json.load(open('%s/%s.json' % (MOD, f), encoding='utf-8-sig'))
     except Exception: continue
     for e in src:
-        if e['Key'] in have: continue
+        _extra.add(e['Key'])
+        if e['Key'] in have or e['Key'] not in _cells: continue
         e = clean(e); e['id'] = next(free); ours['item-modifiers'].append(e); have.add(e['Key']); add += 1
+_modim = {e['Key'] for e in mod['item-modifiers']}
+import zlib as _z
+_MAN = os.environ.get('YG_BASE_MANIFEST', '/mnt/user-data/uploads/S2X for D2R_v1.0.34.0_Reign of the Warlock DLC/S2X/D2R Mobile/data/base_manifest.psv')
+vkey0 = set()
+for _l in open(_MAN, encoding='utf-8'):
+    if _l.startswith('data:data/local/lng/strings/item-modifiers.json|'):
+        _f = _l.split('|'); _ek = bytes.fromhex(_f[6])
+        with open('%s/data/%02d-%08d.data' % (ROM, _ek[9], _ek[10]), 'rb') as _h: _h.seek(int.from_bytes(_ek[11:16], 'big')); _raw = _h.read(int(_f[7]))
+        try: _raw = _z.decompress(_raw)
+        except _z.error: pass
+        vkey0 = {e['Key'] for e in json.loads(_raw.decode('utf-8-sig'))}
+assert vkey0, '원본 item-modifiers 를 못 읽음'
+_b = len(ours['item-modifiers'])
+ours['item-modifiers'] = [e for e in ours['item-modifiers'] if not (e['Key'] in _extra and e['Key'] not in _modim and e['Key'] not in _cells and e['Key'] not in vkey0)]
+print('안 쓰는 추가 키 뺌 %d' % (_b - len(ours['item-modifiers'])))
 for f in FILES:
     for e in ours[f]:
         for lang in list(e):
