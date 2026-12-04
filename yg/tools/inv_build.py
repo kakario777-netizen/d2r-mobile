@@ -48,7 +48,8 @@ arm = {c['name']: c['fields']['rect'] for c in L['children'] if c['name'] in ('b
 # 엽굵 PC 컨트롤러 레이아웃 파일을 통째로 쓰면 폰 게임이 그 파일을 버리고 원본 화면을 씀(데이터 39 실측: 원본 4줄 격자·배경 그대로).
 # 원본 터치 레이아웃(xtouch)을 뼈대로, 같은 이름 위젯의 위치(rect)만 엽굵 값으로, 배경 그림·격자 줄 수만 바꿈
 # 격자: 10×16 을 한 화면에(위 8줄 가방 + 아래 8줄 부적, 규칙은 dm/host/dm_charm.c), 칸 54(원래 98)로 줄여 원래 8줄 자리에 맞춤. 배경은 invbg_charm.py 가 같은 좌표로 그림
-GRIDF = {'rect': {'x': 414, 'y': 586}, 'cellCount': {'x': 10, 'y': 16}, 'cellSize': {'x': 54, 'y': 54}}
+# cellSize 만 줄이면 칸 위치만 줄고 아이템 그림은 원래 크기(98)로 그려져 삐져나옴(데이터 41 실측) → 칸은 원래 98 그대로, 격자 위젯 전체를 scale 로 줄임
+GRIDF = {'rect': {'x': 414, 'y': 586}, 'cellCount': {'x': 10, 'y': 16}, 'scale': 54 / 98}
 def _loose(t):
     t = re.sub(r'//[^\n]*', '', t); t = re.sub(r',(\s*[}\]])', r'\1', t); return json.loads(t)
 V = _loose(P.read(ROM, 'data/global/ui/layouts/xtouch_lay/playerinventoryexpansionlayouthd.json').decode('utf-8-sig'))
