@@ -58,26 +58,31 @@ for f in FILES:
     for e in ours[f]:
         for lang in list(e):
             if lang not in ('Key', 'id') and isinstance(e[lang], str): e[lang] = PUA.sub('', e[lang])
-# 모드 원래 id 가 아닌 줄(모드 id 가 16비트를 넘거나 새로 넣은 키)은 전부 높은 빈 구간으로 옮김.
-# 예전엔 1번부터 빈 번호를 채웠는데, 원본 ui.json 등 한국어 글자 파일은 여기 RomFS 에 없는 묶음(27번)에 있어 못 읽으니
-# 낮은 번호가 원본 메뉴 글자 id 와 겹침 → 게임 글자 전체가 깨지고 그 글자를 그리느라 렉(데이터 31 실측). 모드 파일 어디에도 안 쓰는 37038–46534 구간만 씀
-vanv = set(vids)   # 여기서 읽히는 원본 id(keybinds 등)
-modid = {}
-for f in os.listdir(MOD):
-    if f.endswith('.json'):
-        try:
-            for e in json.load(open('%s/%s' % (MOD, f), encoding='utf-8-sig')):
-                if isinstance(e, dict) and 'id' in e: modid.setdefault(e['Key'], e['id']); vids.add(e['id'])
-        except Exception: pass
-band = iter(i for i in range(37038, 46535) if i not in vids)
-moved = 0; taken = {e['id'] for f in FILES for e in ours[f] if modid.get(e['Key']) == e['id']}
-for f in FILES:
+# 문자열 id 정리(데이터 31·32 실측: 글자 깨짐·렉):
+#  - 원본에 있는 키는 원본 id 그대로(원본 id 는 기본 묶음 목록 base_manifest.psv 로 모든 strings*.json 을 직접 읽어 얻음, 최대 27022)
+#  - 엽굵에만 있는 키는 27023–32767 에 차례로. 게임은 id 를 부호 있는 16비트로 다루는지 32768 이상(엽굵 PC id 는 65290 까지)이면 글자 전체가 깨짐
+import zlib
+MAN = os.environ.get('YG_BASE_MANIFEST', '/mnt/user-data/uploads/S2X for D2R_v1.0.34.0_Reign of the Warlock DLC/S2X/D2R Mobile/data/base_manifest.psv')
+vkey = {}; vall = set()
+for l in open(MAN, encoding='utf-8'):
+    if not l.startswith('data:data/local/lng/strings') or '.json|' not in l: continue
+    fl = l.rstrip('\n').split('|'); ek = bytes.fromhex(fl[6])
+    try:
+        with open('%s/data/%02d-%08d.data' % (ROM, ek[9], ek[10]), 'rb') as h: h.seek(int.from_bytes(ek[11:16], 'big')); raw = h.read(int(fl[7]))
+        try: raw = zlib.decompress(raw)
+        except zlib.error: pass
+        for e in json.loads(raw.decode('utf-8-sig')):
+            if isinstance(e, dict) and 'id' in e and 'Key' in e: vkey.setdefault(e['Key'], e['id']); vall.add(e['id'])
+    except Exception: pass
+assert len(vall) > 5000, '원본 문자열 id 를 못 읽음(base_manifest 경로 확인)'
+nid = iter(range(max(vall) + 1, 32768)); moved = 0
+IDF = FILES + ['shrines', 'levels', 'monsters']   # 우리가 덮어쓰는 문자열 파일 전부
+for f in IDF:
+    if f not in ours: ours[f] = json.load(open('%s/%s.json' % (OUT, f), encoding='utf-8-sig'))
+for f in IDF:
     for e in ours[f]:
-        m = modid.get(e['Key'])
-        if m is None or m == e['id']: continue   # 모드에 없는 키(원본 그대로) / 이미 모드 id
-        if m <= 65535 and m not in taken and m not in vanv: e['id'] = m   # 모드가 쓰던 id 로 되돌림
-        else: e['id'] = next(band)
-        taken.add(e['id']); moved += 1
-print('높은 구간으로 옮긴 id %d' % moved)
-for f in FILES: json.dump(ours[f], open('%s/%s.json' % (OUT, f), 'w', encoding='utf-8-sig'), ensure_ascii=False, indent=2)
+        want = vkey[e['Key']] if e['Key'] in vkey else next(nid)
+        if want != e['id']: e['id'] = want; moved += 1
+print('문자열 id: 원본 키 원본 id, 엽굵 키 %d–32767 (바꾼 줄 %d)' % (max(vall) + 1, moved))
+for f in IDF: json.dump(ours[f], open('%s/%s.json' % (OUT, f), 'w', encoding='utf-8-sig'), ensure_ascii=False, indent=2)
 print('원래 이름으로 %d, 빠진 키 추가 %d' % (rev, add))
