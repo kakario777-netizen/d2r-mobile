@@ -399,13 +399,59 @@ static uint8_t *slurp(const char *path, size_t *n) {
 // 之间（ro 与 data 同页只能一起）可写
 // Seal the code area immediately after copying into anonymous pages (16 KB pages): [0, text_end) and the patch area are read-only+execute, and from then on any write to the code area crashes on the spot;
 // what lies between (ro and data on the same page can only go together) is writable
+// 실행 중 剪口(엽굵 모드판): 게임 실행 파일 개조본(main.patched.bin)은 플레이어 PC 의 키트가 만들어서, 새로 넣은 剪口가 안 들어 있을 수 있다.
+// 그럴 때 bl 자리를 패치 영역 끝에 덧붙인 새 페이지의 문 블록(patch_nso.py site_gate 와 같은 명령열, 안드로이드)으로 바꾸고 문을 등록한다.
+// 원래 bl 바이트일 때만 바꾼다(키트를 새로 만들어 이미 svc 剪口가 들어간 개조본이면 그대로 둠).
+// Runtime cuts (yg build): the patched game image is made by the player's kit and may lack newer cuts; when the site still holds the original bl,
+// redirect it to a gate block (same sequence as patch_nso.py site_gate, Android) in an extra page after the patch area, and register the gate.
+#ifdef __ANDROID__
+static const struct { const char *mod; uint32_t off, orig; int svc; } RT_CUT[] = {
+    {"main", 0x5603a0, 0x97fffef4, 0x91},   // 인벤 놓기 판정(겹침 수) 격자 얻기 bl 0x55ff70 → SVC_HOST_INV_FIT_A
+    {"main", 0x560574, 0x97fffe7f, 0x92},   // 인벤 놓기 판정(범위·바꿔 들기) → SVC_HOST_INV_FIT_B
+    {"main", 0x55f70c, 0x94000219, 0x93},   // 빈 자리 찾기 → SVC_HOST_INV_FIND
+};
+static void rt_cuts(module_t *m, uint64_t at) {
+    uint32_t *o = (uint32_t *)(m->base + at); int n = 0;
+    for (unsigned i = 0; i < sizeof RT_CUT / sizeof *RT_CUT; i++) {
+        if (strcmp(RT_CUT[i].mod, m->name)) continue;
+        uint64_t site = RT_CUT[i].off; uint32_t *w = (uint32_t *)(m->base + site);
+        if (site + 4 > m->text_end || *w != RT_CUT[i].orig) { LOG("%s: 실행 중 剪口 %#llx 건너뜀(바이트 %08x)", m->name, (unsigned long long)site, site + 4 <= m->text_end ? *w : 0); continue; }
+        uint64_t st = (uint64_t)((uint8_t *)o - m->base), kp = m->key_page_off;
+        uint32_t *e = o;
+        *e++ = 0xA9BF7BFD;                                   // stp x29, x30, [sp, #-16]!
+        *e++ = 0xD53BD040 | 30;                              // mrs x30, tpidr_el0
+        *e++ = 0xF85F83DE;                                   // ldur x30, [x30, #-8]
+        { uint64_t pc = st + 12; int64_t imm = (int64_t)((kp & ~0xFFFull) - (pc & ~0xFFFull)) >> 12;
+          *e++ = 0x90000000 | (uint32_t)((imm & 3) << 29) | (uint32_t)(((imm >> 2) & 0x7FFFF) << 5) | 29; }   // adrp x29, key page
+        *e++ = 0xF9400000 | (m->key_idx[KEY_KGATE] << 10) | (29 << 5) | 29;   // ldr x29, [x29, #KGATE*8]
+        *e++ = 0x8B000000 | (29 << 16) | (30 << 5) | 30;     // add x30, x30, x29
+        *e++ = 0xF9400000 | (30 << 5) | 30;                  // ldr x30, [x30]
+        *e++ = 0xF9400000 | (31 << 5) | 29;                  // ldr x29, [sp]
+        *e++ = 0xD63F0000 | (30 << 5);                       // blr x30
+        uint64_t ret = st + 4 * (uint64_t)(e - o);
+        *e++ = 0xA8C17BFD;                                   // ldp x29, x30, [sp], #16
+        { int64_t d = (int64_t)(site + 4) - (int64_t)(ret + 4); *e++ = 0x14000000 | (uint32_t)((d >> 2) & 0x3FFFFFF); }   // b site+4
+        { int64_t d = (int64_t)st - (int64_t)site; *w = 0x14000000 | (uint32_t)((d >> 2) & 0x3FFFFFF); }                 // site: b stub
+        gate_register((uint64_t)m->base + ret, "svc", RT_CUT[i].svc, site);
+        __builtin___clear_cache((char *)w, (char *)(w + 1)); __builtin___clear_cache((char *)o, (char *)e);
+        o = e; n++;
+    }
+    if (n) LOG("%s: 실행 중 剪口 %d 곳(문 블록 %#llx)", m->name, n, (unsigned long long)at);
+}
+#endif
 static void map_image(module_t *m, const char *dir) {
     char path[1024]; snprintf(path, sizeof path, "%s/%s.patched.bin", dir, m->name);
     size_t sz; uint8_t *raw = slurp(path, &sz);
     m->size = (sz + 0x3FFF) & ~0x3FFFull;
+#ifdef __ANDROID__
+    uint64_t rt_at = m->size; m->size += 0x4000;   // 실행 중 剪口 문 블록용 한 페이지(패치 영역과 함께 읽기+실행) | one page for runtime-cut gate blocks
+#endif
     m->base = mmap(NULL, m->size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (m->base == MAP_FAILED) die("%s mmap", m->name);
     memcpy(m->base, raw, sz); free(raw); install_key_page(m);
+#ifdef __ANDROID__
+    rt_cuts(m, rt_at);
+#endif
     uint64_t rx = (m->text_end + 0x3FFF) & ~0x3FFFull;
     if (mprotect(m->base, rx, PROT_READ | PROT_EXEC)) die("%s mprotect text", m->name);
     uint64_t po = m->patch_off & ~0x3FFFull;

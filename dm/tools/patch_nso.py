@@ -146,6 +146,7 @@ CUTS = {'db0507f36b84200ac05f75d76ed5026f': [
     # yg charm bag (host only): the two inventory placement checks' grid lookups bl 0x55ff70 -> svc #0x91 / #0x92; on the 10x16 yg grid a spot across rows 8/9 returns no grid (= can't place)
     (0x5603a0, 'f4feff97', '211200d4', '인벤 놓기 판정(겹침 수) 격자 얻기 bl 0x55ff70 → svc #0x91：부적 소지품 경계 막기（hle.h SVC_HOST_INV_FIT_A）', '仅宿主'),
     (0x560574, '7ffeff97', '411200d4', '인벤 놓기 판정(범위·바꿔 들기) 격자 얻기 bl 0x55ff70 → svc #0x92：부적 소지품 경계 막기（hle.h SVC_HOST_INV_FIT_B）', '仅宿主'),
+    (0x55f70c, '19020094', '611200d4', '인벤 빈 자리 찾기 격자 얻기 bl 0x55ff70 → svc #0x93：엽굵 10×16 격자면 위 8줄(가방)에서만 찾기（hle.h SVC_HOST_INV_FIND）', '仅宿主'),
     (0x8fa590, '0d6a0494', 'e11000d4', '物品外观路径调用点 bl 0xa14dc4 → svc #0x87：宿主原样代调后按规则改指地上物品的带光变体（存储 / 穿戴 / 腰带 / 镶嵌不碰）', '仅宿主'),
     # 进局出生点（进局落在城镇小站旁、尸体与人同处；仅宿主）：玩家进局函数 0x5d7f70 里给玩家、给尸体各取一次出生点，都是 bl 0x5596c0(数据版本, 幕, 关卡, 格类型 0, &x, &y, 单位尺寸)
     # → svc #0x8a（玩家）/ #0x8b（尸体）：宿主原样代调；进局在城镇时改按「小站格 13 + 固定安全距离」取点，人、尸体、佣兵由原版一次放好（不再第 2 拍换关挪人，尸体不再留在原出生点）（dm_townwp.c svc_join_spawn）

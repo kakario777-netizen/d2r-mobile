@@ -93,16 +93,44 @@ void dm_charm_srv_tick(uint8_t *b, uint64_t G, uint64_t player) {   // 서버 �
     else if (!au) dm_game_notice(b, "소지품으로 돌아왔어요");
 }
 
-// 놓기 판정 두 곳(0x5602xx 겹침 수 / 0x560470 범위·바꿔 들기)의 격자 얻기 bl 0x55ff70 을 대신 부른다(patch_nso.py svc #0x91/#0x92).
-// 엽굵 10×16 캐릭터 격자에서 물건이 8·9번째 줄 경계에 걸치는 자리면 격자 없음을 돌려줘 원래 함수가 "못 놓음"으로 끝나게 한다 → 경계에 아예 안 놓인다.
-// y = w21, 높이 = w24(0x91) / w27(0x92) — 두 함수 모두 그 레지스터에 담아 둔 채로 부른다(디스어셈블 확인).
-// The two placement checks' grid lookup: on the yg 10x16 character grid a spot across rows 8/9 returns no grid, so the original function answers "can't place".
+// 부적 칸(아래 8줄)에 놓아도 되는 물건: 종류 사슬에 char(부적·궁참·도감·피규어상자) / dola(인형) / odol / pokm / card 가 있는 것 | charm-area items by type chain
+static int charm_like(uint8_t *B, uint64_t it) {
+    static const char *K[] = {"char", "dola", "odol", "pokm", "card"}; static int row[4][5], have[4];
+    uint8_t ver = it ? *(uint8_t *)(it + 0x1bd) : 0; if (ver < 1 || ver > 3) return 0;
+    if (!have[ver]) { uint64_t t = *(uint64_t *)(B + 0x2d64a18 + (uint64_t)ver * 16), ty = t ? *(uint64_t *)(t + 0x1368) : 0, n = t ? *(uint64_t *)(t + 0x1370) : 0;
+        for (int k = 0; k < 5; k++) { row[ver][k] = -1; for (uint64_t r = 0; ty && r < n && r < 4096; r++) if (!memcmp((void *)(uintptr_t)(ty + r * 0xe8), K[k], 4)) { row[ver][k] = (int)r; break; } }
+        have[ver] = 1; LOG("부적 칸 종류 줄 번호 char %d dola %d odol %d pokm %d card %d", row[ver][0], row[ver][1], row[ver][2], row[ver][3], row[ver][4]); }
+    int (*is_type)(uint64_t, int) = (void *)(B + 0x574bc0);
+    for (int k = 0; k < 5; k++) if (row[ver][k] >= 0 && is_type(it, row[ver][k])) return 1;
+    return 0;
+}
+static uint8_t *main_base(void) { static uint8_t *B; if (!B) for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) B = (uint8_t *)g_mod[i].base; return B; }
+static int yg_on(void) { static int yg = -1; if (yg < 0) yg = getenv("DM_YG") != NULL; return yg; }
+static int yg_grid(uint64_t g) { return g && yg_on() && *(uint8_t *)(g + 0x10) == 10 && *(uint8_t *)(g + 0x11) == 2 * HALF; }
+
+// 놓기 판정 두 곳(0x5602a0 겹침 수 / 0x560470 범위·바꿔 들기)의 격자 얻기 bl 0x55ff70 을 대신 부른다(svc #0x91/#0x92, loader.c 실행 중 剪口).
+// 엽굵 10×16 캐릭터 격자: 위 8줄 = 가방, 아래 8줄 = 부적 칸. 손에 든 물건(서버·클라이언트 커서 = 인벤토리 +0x40)을 놓을 때만:
+//   ① 8·9번째 줄 경계에 걸치는 자리 → 못 놓음  ② 부적 칸에 부적류가 아닌 물건 → 못 놓음.
+// 세이브 불러오기·내부 배치(손에 든 물건이 아님)는 건드리지 않는다(예전 물건이 사라지지 않게).
+// y = w21, 높이 = w24(0x91, 너비 w23) / w27(0x92, 너비 w25, 물건 x23).
 void svc_inv_fit(uint64_t *regs, int hreg) {
-    static uint8_t *B; static int yg = -1;
-    if (!B) { for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) B = (uint8_t *)g_mod[i].base; }
-    if (yg < 0) yg = getenv("DM_YG") != NULL;
+    uint8_t *B = main_base(); uint64_t inv = regs[0];
     uint64_t g = ((uint64_t (*)(uint64_t, uint64_t, uint64_t))(B + 0x55ff70))(regs[0], regs[1], regs[2]); regs[0] = g;
-    if (!g || !yg || *(uint8_t *)(g + 0x10) != 10 || *(uint8_t *)(g + 0x11) != 2 * HALF) return;
+    if (!yg_grid(g) || !inv || *(uint32_t *)inv != 0x01020304) return;
+    uint64_t hand = *(uint64_t *)(inv + 0x40); if (!hand) return;
     int y = (int)(int32_t)regs[21], h = (int)(int32_t)regs[hreg];
-    if (y < HALF && y + h > HALF) regs[0] = 0;
+    if (hreg == 27) { if (regs[23] != hand) return; }
+    else { uint8_t ver = *(uint8_t *)(hand + 0x1bd); uint64_t t = ver >= 1 && ver <= 3 ? *(uint64_t *)(B + 0x2d64a18 + ver * 16) : 0, ir = t ? *(uint64_t *)(t + 0x15c0) : 0; uint32_t ix = *(uint32_t *)(hand + 4);
+        if (!ir || ix >= *(uint32_t *)(t + 0x15c8) || *(uint8_t *)(ir + (uint64_t)ix * 0x1c0 + 0x11e) != (uint8_t)regs[23] || *(uint8_t *)(ir + (uint64_t)ix * 0x1c0 + 0x11f) != (uint8_t)regs[24]) return; }
+    if (y < HALF && y + h > HALF) { regs[0] = 0; return; }
+    if (y + h > HALF && !charm_like(B, hand)) regs[0] = 0;
+}
+// 빈 자리 찾기(0x55f620: 줍기·사기·큐브 결과·창고에서 옮기기)의 격자 얻기 bl 0x55ff70 → svc #0x93.
+// 엽굵 10×16 격자면 줄 수만 8로 줄인 복사본을 돌려줘 위 8줄(가방)에서만 찾게 한다(가방이 차면 원래처럼 "공간 부족", 부적 칸으로 안 넘어감).
+// 찾기 함수는 격자 +0x10 가로, +0x11 세로, +0x18 칸 배열만 읽는다(디스어셈블 확인) → 칸 배열은 원본 그대로 가리킨다.
+void svc_inv_find(uint64_t *regs) {
+    uint8_t *B = main_base(); static __thread uint8_t sh[0x20];
+    uint64_t g = ((uint64_t (*)(uint64_t, uint64_t, uint64_t))(B + 0x55ff70))(regs[0], regs[1], regs[2]); regs[0] = g;
+    if (!yg_grid(g)) return;
+    memcpy(sh, (void *)(uintptr_t)g, sizeof sh); sh[0x11] = HALF; regs[0] = (uint64_t)(uintptr_t)sh;
 }
