@@ -109,7 +109,7 @@ static int yg_on(void) { static int yg = -1; if (yg < 0) yg = getenv("DM_YG") !=
 static int yg_grid(uint64_t g) { return g && yg_on() && *(uint8_t *)(g + 0x10) == 10 && *(uint8_t *)(g + 0x11) == 2 * HALF; }
 
 // 놓기 판정 두 곳(0x5602a0 겹침 수 / 0x560470 범위·바꿔 들기)의 격자 얻기 bl 0x55ff70 을 대신 부른다(svc #0x91/#0x92, loader.c 실행 중 剪口).
-// 엽굵 10×16 캐릭터 격자: 위 8줄 = 가방, 아래 8줄 = 부적 칸. 손에 든 물건(서버·클라이언트 커서 = 인벤토리 +0x40)을 놓을 때만:
+// 엽굵 10×16 캐릭터 격자: 평소 위 8줄 = 가방(화면), 아래 8줄 = 부적 칸(「부적함」으로 맞바꿔 봄). 손에 든 물건(서버·클라이언트 커서 = 인벤토리 +0x40)을 놓을 때만:
 //   ① 8·9번째 줄 경계에 걸치는 자리 → 못 놓음  ② 부적 칸에 부적류가 아닌 물건 → 못 놓음.
 // 세이브 불러오기·내부 배치(손에 든 물건이 아님)는 건드리지 않는다(예전 물건이 사라지지 않게).
 // y = w21, 높이 = w24(0x91, 너비 w23) / w27(0x92, 너비 w25, 물건 x23).
@@ -123,7 +123,8 @@ void svc_inv_fit(uint64_t *regs, int hreg) {
     else { uint8_t ver = *(uint8_t *)(hand + 0x1bd); uint64_t t = ver >= 1 && ver <= 3 ? *(uint64_t *)(B + 0x2d64a18 + ver * 16) : 0, ir = t ? *(uint64_t *)(t + 0x15c0) : 0; uint32_t ix = *(uint32_t *)(hand + 4);
         if (!ir || ix >= *(uint32_t *)(t + 0x15c8) || *(uint8_t *)(ir + (uint64_t)ix * 0x1c0 + 0x11e) != (uint8_t)regs[23] || *(uint8_t *)(ir + (uint64_t)ix * 0x1c0 + 0x11f) != (uint8_t)regs[24]) return; }
     if (y < HALF && y + h > HALF) { regs[0] = 0; return; }
-    if (y + h > HALF && !charm_like(B, hand)) regs[0] = 0;
+    int in_charm = atomic_load(&g_sw) ? y + h <= HALF : y >= HALF;   // 부적함을 보는 중이면 위 8줄이 부적 칸(맞바꿔 올라와 있음)
+    if (in_charm && !charm_like(B, hand)) regs[0] = 0;
 }
 // 빈 자리 찾기(0x55f620: 줍기·사기·큐브 결과·창고에서 옮기기)의 격자 얻기 bl 0x55ff70 → svc #0x93.
 // 엽굵 10×16 격자면 줄 수만 8로 줄인 복사본을 돌려줘 위 8줄(가방)에서만 찾게 한다(가방이 차면 원래처럼 "공간 부족", 부적 칸으로 안 넘어감).
@@ -132,5 +133,5 @@ void svc_inv_find(uint64_t *regs) {
     uint8_t *B = main_base(); static __thread uint8_t sh[0x20];
     uint64_t g = ((uint64_t (*)(uint64_t, uint64_t, uint64_t))(B + 0x55ff70))(regs[0], regs[1], regs[2]); regs[0] = g;
     if (!yg_grid(g)) return;
-    memcpy(sh, (void *)(uintptr_t)g, sizeof sh); sh[0x11] = HALF; regs[0] = (uint64_t)(uintptr_t)sh;
+    memcpy(sh, (void *)(uintptr_t)g, sizeof sh); sh[0x11] = atomic_load(&g_sw) ? 0 : HALF; regs[0] = (uint64_t)(uintptr_t)sh;   // 부적함을 보는 중엔 가방이 아래로 내려가 있으므로 빈 자리 없음(공간 부족)
 }

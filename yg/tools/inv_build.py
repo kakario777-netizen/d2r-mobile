@@ -47,9 +47,8 @@ for c in L['children']:
 arm = {c['name']: c['fields']['rect'] for c in L['children'] if c['name'] in ('background_right_arm', 'background_left_arm')}
 # 엽굵 PC 컨트롤러 레이아웃 파일을 통째로 쓰면 폰 게임이 그 파일을 버리고 원본 화면을 씀(데이터 39 실측: 원본 4줄 격자·배경 그대로).
 # 원본 터치 레이아웃(xtouch)을 뼈대로, 같은 이름 위젯의 위치(rect)만 엽굵 값으로, 배경 그림·격자 줄 수만 바꿈
-# 격자: 10×16 을 한 화면에(위 8줄 가방 + 아래 8줄 부적, 규칙은 dm/host/dm_charm.c), 칸 54(원래 98)로 줄여 원래 8줄 자리에 맞춤. 배경은 invbg_charm.py 가 같은 좌표로 그림
-# cellSize 만 줄이면 칸 위치만 줄고 아이템 그림은 원래 크기(98)로 그려져 삐져나옴(데이터 41 실측) → 칸은 원래 98 그대로, 격자 위젯 전체를 scale 로 줄임
-GRIDF = {'rect': {'x': 414, 'y': 586}, 'cellCount': {'x': 10, 'y': 16}, 'scale': 54 / 98}
+# 격자: 화면엔 10×8(평소 가방, 「부적함」 누르면 부적 칸과 맞바꿔 보임 — dm/host/dm_charm.c), 칸 원래 크기. 배경은 invbg_charm.py 가 10×8 로 다시 그림
+GRIDF = {'rect': {'x': 194, 'y': 586}, 'cellCount': {'x': 10, 'y': 8}}
 def _loose(t):
     t = re.sub(r'//[^\n]*', '', t); t = re.sub(r',(\s*[}\]])', r'\1', t); return json.loads(t)
 V = _loose(P.read(ROM, 'data/global/ui/layouts/xtouch_lay/playerinventoryexpansionlayouthd.json').decode('utf-8-sig'))
@@ -76,12 +75,14 @@ for w, key in (('weaponswap_right_arm', 'background_right_arm'), ('weaponswap_le
     a = arm[key]
     t, k = re.subn(r'("name": "%s",\s*"fields": \{.*?"rect": \{ "x": )\d+(, "y": )\d+' % w, lambda m: m.group(1) + str(a['x']) + m.group(2) + str(a['y']), t, count=1, flags=re.S)
     assert k == 1, w
-# 백보낭·보관 버튼은 격자 오른쪽 빈 띠로(호스트 dm_pouch.c 도 엽굵 모드에서 같은 좌표)
+# 백보낭·보관 버튼은 격자 오른쪽 빈 띠로(호스트 dm_pouch.c 도 엽굵 모드에서 같은 좌표), 그 위에 「부적함」버튼(dm_charm.c)
 t, k1 = re.subn(r'("name": "TouchPouch", "fields": \{ "rect": \{ "x": )\d+, "y": \d+, "width": 280, "height": 128 \}', r'\g<1>1187, "y": 800, "width": 280, "height": 128, "scale": 0.66 }', t)
 t, k2 = re.subn(r'("name": "TouchPouchIcon", "fields": \{ "rect": \{ "x": )\d+, "y": \d+, "scale": 0.95 \}', r'\g<1>1197, "y": 809, "scale": 0.62 }', t)
 t, k3 = re.subn(r'("name": "TouchPouchCount", "fields": \{ "rect": \{ "x": )\d+, "y": \d+, "width": 140, "height": 128 \}', r'\g<1>1255, "y": 800, "width": 110, "height": 85 }', t)
 t, k4 = re.subn(r'("name": "TouchStore", "fields": \{ "rect": \{ "x": )\d+, "y": \d+, "width": 366, "scale": 0.74 \}', r'\g<1>1187, "y": 700, "width": 366, "scale": 0.5 }', t)
-# 「부적함」(맞바꾸기) 버튼은 없앰: 가방·부적 칸이 한 화면에 같이 보임
+charm = ('            { "type": "ButtonWidget", "name": "TouchCharm", "fields": { "rect": { "x": 1187, "y": 600, "width": 366, "scale": 0.5 }, "filename": "FrontEnd/HD/Final/FrontEnd_ButtonSmall", "hoveredFrame": 1, '
+         '"textString": "부적함", "textColor": "$LightButtonTextColor", "text/style": "$StyleFEButtonText", "onClickMessage": "PanelManager:ClosePanel:TouchCharm" } },\n')
+i = t.index('            { "type": "ButtonWidget", "name": "TouchStore"'); t = t[:i] + charm + t[i:]
 assert k1 == k2 == k3 == k4 == 1, (k1, k2, k3, k4)
 t = t.replace('"basedOn": "Controller/PlayerInventoryExpansionLayoutHD.json"', '"basedOn": "Xtouch_lay/PlayerInventoryExpansionLayoutHD.json"', 1)   # 위 터치 레이아웃을 확실히 이어받게(경로 바꿔치기에 기대지 않음)
 open(OUT + '/inv_0t.json', 'w', encoding='utf-8').write(t)
