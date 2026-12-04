@@ -92,6 +92,33 @@ def cut(t, n=1500):
     return t if len(b) <= n else b[:n].decode('utf-8', 'ignore')
 for f in IDF:
     ours[f] = [dict([('id', e['id']), ('Key', e['Key'])] + [(L, cut(str(e.get(L) or e.get({'plPL': 'qlPL', 'ptBR': 'qtBR'}.get(L, ''), '') or e.get('enUS') or ''))) for L in SHAPE[2:]]) for e in ours[f]]
+# 원본엔 없는 두 가지 정리(데이터 37: item-modifiers 만 원본으로 바꾸면 정상):
+#  - 키에 영어 아닌 글자(엽굵 'ChronicleItemModifierClassSkillRandomÿc3') → 원본 키는 전부 영문이라 게임 키 표가 깨질 수 있음: 그런 글자를 뺀 키로(겹치면 그 줄 버림)
+#  - 원본 키의 %d 개수를 바꾼 글자(수량 'Quantity: %d of %d' 등) → 게임이 넘기는 값 수와 안 맞아 엉뚱한 값을 읽음: 원본 글자로 되돌림
+import re as _re
+_van = {}
+for l in open(MAN, encoding='utf-8'):
+    if not l.startswith('data:data/local/lng/strings/') or '.json|' not in l: continue
+    fl = l.rstrip('\n').split('|'); ek = bytes.fromhex(fl[6]); nm = fl[0].split('/')[-1][:-5]
+    if nm not in IDF: continue
+    with open('%s/data/%02d-%08d.data' % (ROM, ek[9], ek[10]), 'rb') as h: h.seek(int.from_bytes(ek[11:16], 'big')); raw = h.read(int(fl[7]))
+    try: raw = zlib.decompress(raw)
+    except zlib.error: pass
+    _van[nm] = {e['Key']: e for e in json.loads(raw.decode('utf-8-sig'))}
+fixk = fixf = 0
+for f in IDF:
+    seen = {e['Key'] for e in ours[f] if e['Key'].isascii()}; out = []
+    for e in ours[f]:
+        if not e['Key'].isascii():
+            k = ''.join(c for c in e['Key'] if c.isascii()); fixk += 1
+            if not k or k in seen: continue
+            e = dict(e); e['Key'] = k; seen.add(k)
+        v = _van.get(f, {}).get(e['Key'])
+        if v and any(str(e.get(L, '')).count('%') != str(v.get(L, '')).count('%') for L in ('enUS', 'koKR')):
+            e = dict(v); e['id'] = v['id']; fixf += 1
+        out.append(e)
+    ours[f] = out
+print('키 영문화 %d, %%자리 원본 복구 %d' % (fixk, fixf))
 for f in IDF: ours[f].sort(key=lambda e: e['id'])   # 원본 파일처럼 id 오름차순(게임이 정렬돼 있다고 보고 찾음: 안 하면 엉뚱한 글자·빈칸, 데이터 34 실측)
 for f in IDF: json.dump(ours[f], open('%s/%s.json' % (OUT, f), 'w', encoding='utf-8-sig'), ensure_ascii=False, indent=2)
 print('원래 이름으로 %d, 빠진 키 추가 %d' % (rev, add))
