@@ -84,6 +84,14 @@ for f in IDF:
         want = vkey[e['Key']] if e['Key'] in vkey else next(nid)
         if want != e['id']: e['id'] = want; moved += 1
 print('문자열 id: 원본 키 원본 id, 엽굵 키는 원본 최대 %d 아래 빈 번호 (바꾼 줄 %d)' % (max(vall), moved))
+# 원본 줄 모양 그대로: 필드 순서·언어 14개 정확히(엽굵 데이터에 qlPL·qtBR 같은 오타 필드가 있어 plPL·ptBR 가 빠진 줄이 93개),
+# 한 언어 글자가 원본 최대(1625바이트)를 넘지 않게(엽굵 안내 글 Offmod02 등은 11787바이트) — 둘 다 글자 표 전체를 깨뜨릴 수 있음(데이터 36: 우리 글자 파일만 빼면 정상)
+SHAPE = ['id', 'Key', 'enUS', 'zhTW', 'deDE', 'esES', 'frFR', 'itIT', 'koKR', 'plPL', 'esMX', 'jaJP', 'ptBR', 'ruRU', 'zhCN']
+def cut(t, n=1500):
+    b = t.encode('utf-8')
+    return t if len(b) <= n else b[:n].decode('utf-8', 'ignore')
+for f in IDF:
+    ours[f] = [dict([('id', e['id']), ('Key', e['Key'])] + [(L, cut(str(e.get(L) or e.get({'plPL': 'qlPL', 'ptBR': 'qtBR'}.get(L, ''), '') or e.get('enUS') or ''))) for L in SHAPE[2:]]) for e in ours[f]]
 for f in IDF: ours[f].sort(key=lambda e: e['id'])   # 원본 파일처럼 id 오름차순(게임이 정렬돼 있다고 보고 찾음: 안 하면 엉뚱한 글자·빈칸, 데이터 34 실측)
 for f in IDF: json.dump(ours[f], open('%s/%s.json' % (OUT, f), 'w', encoding='utf-8-sig'), ensure_ascii=False, indent=2)
 print('원래 이름으로 %d, 빠진 키 추가 %d' % (rev, add))
