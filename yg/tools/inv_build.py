@@ -45,6 +45,24 @@ for c in L['children']:
     if c['name'] == 'background': c['fields']['filename'] = 'Controller/Panel/InventoryPanel/V2/yg/InventoryBG2'
     if c['name'] == 'grid': c['fields']['cellCount'] = {'x': 10, 'y': 8}   # 화면엔 위 8줄만(아래 8줄 = 부적 소지품)
 arm = {c['name']: c['fields']['rect'] for c in L['children'] if c['name'] in ('background_right_arm', 'background_left_arm')}
+# 엽굵 PC 컨트롤러 레이아웃 파일을 통째로 쓰면 폰 게임이 그 파일을 버리고 원본 화면을 씀(데이터 39 실측: 원본 4줄 격자·배경 그대로).
+# 원본 터치 레이아웃(xtouch)을 뼈대로, 같은 이름 위젯의 위치(rect)만 엽굵 값으로, 배경 그림·격자 줄 수만 바꿈
+def _loose(t):
+    t = re.sub(r'//[^\n]*', '', t); t = re.sub(r',(\s*[}\]])', r'\1', t); return json.loads(t)
+V = _loose(P.read(ROM, 'data/global/ui/layouts/xtouch_lay/playerinventoryexpansionlayouthd.json').decode('utf-8-sig'))
+MR = {c['name']: c.get('fields', {}) for c in L['children']}
+def _walk(ch):
+    for c in ch:
+        f = c.setdefault('fields', {}); m = MR.get(c['name'], {})
+        if 'rect' in m: f['rect'] = m['rect']
+        if 'anchor' in m: f['anchor'] = m['anchor']
+        if c['name'] == 'background': f['filename'] = 'Controller/Panel/InventoryPanel/V2/yg/InventoryBG2'
+        if c['name'] == 'grid': f['cellCount'] = {'x': 10, 'y': 8}
+        _walk(c.get('children', []))
+_walk(V['children'])
+names = {c['name'] for c in V['children']}
+if 'grid' not in names: V['children'].append({'type': 'InventoryGridWidget', 'name': 'grid', 'fields': {'rect': MR.get('grid', {}).get('rect', {}), 'cellCount': {'x': 10, 'y': 8}}})
+L = V
 json.dump(L, open(OUT + '/inv_xt.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 lines.append('data/global/ui/layouts/xtouch_lay/playerinventoryexpansionlayouthd.json\t%s/inv_xt.json' % OUT)
 src = MODD + '/data/hd/global/ui/controller/panel/inventorypanel/v2/inventorybg2.lowend.sprite'
@@ -64,6 +82,7 @@ charm = ('            { "type": "ButtonWidget", "name": "TouchCharm", "fields": 
          '"textString": "부적함", "textColor": "$LightButtonTextColor", "text/style": "$StyleFEButtonText", "onClickMessage": "PanelManager:ClosePanel:TouchCharm" } },\n')
 i = t.index('            { "type": "ButtonWidget", "name": "TouchStore"'); t = t[:i] + charm + t[i:]
 assert k1 == k2 == k3 == k4 == 1, (k1, k2, k3, k4)
+t = t.replace('"basedOn": "Controller/PlayerInventoryExpansionLayoutHD.json"', '"basedOn": "Xtouch_lay/PlayerInventoryExpansionLayoutHD.json"', 1)   # 위 터치 레이아웃을 확실히 이어받게(경로 바꿔치기에 기대지 않음)
 open(OUT + '/inv_0t.json', 'w', encoding='utf-8').write(t)
 lines.append('data/global/ui/layouts/0touch_console_switch_lay/playerinventoryexpansionlayouthd.json\t%s/inv_0t.json' % OUT)
 # 큐브 화면(13×13): 터치판 큐브 화면에 엽굵 배경·격자 위치, 큐브 안 변환 버튼은 격자 아래로
