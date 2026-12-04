@@ -46,8 +46,48 @@ static void rescue(const citem *c) {   // 어디에도 못 놓은 물건(있으�
     FILE *f = fopen(p, "ab"); if (f) { uint16_t n = (uint16_t)c->len; fwrite(&n, 2, 1, f); fwrite(c->bits, 1, (size_t)c->len, f); fclose(f); }
     LOG("【红】부적 소지품：(%d,%d) 물건을 어디에도 못 놓음 → %s 에 비트스트림 보관", c->x, c->y, p);
 }
+// 숨은 아래 8줄(예전 부적 소지품)에 남은 물건을 화면 10×8 의 빈 자리로 올린다. 몇 초마다 한 번, 자리가 없으면 그대로 두고 다음에 다시.
+// Move items left in the hidden lower 8 rows (old charm bag) up into free spots of the visible 10×8; retried every few seconds.
+static void migrate(uint8_t *b, uint64_t G, uint64_t player) {
+    static int left_prev = -1;
+    uint64_t inv = *(uint64_t *)(player + 0x90), it = inv && *(uint32_t *)inv == 0x01020304 ? *(uint64_t *)(inv + 0x10) : 0;
+    static citem L[256]; static uint8_t occ[2 * HALF][10]; memset(occ, 0, sizeof occ); int n = 0;
+    for (int k = 0; it && k < 2048 && n < 256; k++) { uint64_t d = *(uint64_t *)(it + 0x10), pp = *(uint64_t *)(it + 0x38); if (!d) break;
+        if (*(uint32_t *)(it + 0xc) == 0 && *(uint8_t *)(d + 0x55) == 0 && pp) {
+            uint8_t ver = *(uint8_t *)(it + 0x1bd); uint64_t t = ver >= 1 && ver <= 3 ? *(uint64_t *)(b + 0x2d64a18 + ver * 16) : 0;
+            uint64_t ir = t ? *(uint64_t *)(t + 0x15c0) : 0; uint32_t in = t ? *(uint32_t *)(t + 0x15c8) : 0, ix = *(uint32_t *)(it + 4);
+            int w = ir && ix < in ? *(uint8_t *)(ir + (uint64_t)ix * 0x1c0 + 0x11e) : 1, h = ir && ix < in ? *(uint8_t *)(ir + (uint64_t)ix * 0x1c0 + 0x11f) : 1;
+            citem c = { it, *(int32_t *)(pp + 0x10), *(int32_t *)(pp + 0x14), w, h, 0, NULL };
+            if (c.x >= 0 && c.y >= 0 && c.x + w <= 10 && c.y + h <= 2 * HALF) {
+                for (int y = c.y; y < c.y + h; y++) for (int x = c.x; x < c.x + w; x++) occ[y][x] = 1;
+                if (c.y + h > HALF) L[n++] = c; } }
+        it = *(uint64_t *)(d + 0xb0); }
+    if (!n) { if (left_prev > 0) dm_game_notice(b, "숨은 칸에 있던 아이템을 모두 인벤토리로 옮겼어요"); left_prev = 0; return; }
+    static uint8_t buf[VBYTES]; int moved = 0, lost = 0;
+    for (int i = 0; i < n; i++) { citem *c = &L[i];
+        int px = -1, py = -1;
+        for (int y = 0; y + c->h <= HALF && px < 0; y++) for (int x = 0; x + c->w <= 10 && px < 0; x++) {
+            int ok = 1; for (int yy = y; yy < y + c->h && ok; yy++) for (int xx = x; xx < x + c->w; xx++) if (occ[yy][xx]) { ok = 0; break; }
+            if (ok) { px = x; py = y; } }
+        if (px < 0) continue;
+        int len = dm_item_write(b, c->it, buf); if (!len || !(c->bits = malloc((size_t)len))) continue;
+        memcpy(c->bits, buf, (size_t)len); c->len = len;
+        ((void (*)(uint64_t))(b + 0x55e430))(c->it); ((void (*)(uint64_t, uint64_t, uint64_t, int, int, int, int, int, int))(b + 0x642f70))(G, player, c->it, 0x20, 4, 0, 0, c->y, c->x); ((void (*)(uint64_t, uint64_t))(b + 0x658be0))(G, c->it);
+        if (place_at(b, G, player, c, px, py)) { moved++; for (int y = py; y < py + c->h; y++) for (int x = px; x < px + c->w; x++) occ[y][x] = 1; }
+        else if (place_at(b, G, player, c, c->x, c->y)) { }   // 원래 자리로 되돌림
+        else { rescue(c); lost++; }
+        free(c->bits); c->bits = NULL; }
+    int left = n - moved;
+    if (moved) { ((void (*)(uint64_t, int))(b + 0x5cadb0))(player, 1); dm_request_save(); }
+    LOG("숨은 칸 정리：%d개 중 %d개 올림, 남음 %d, 못 놓음 %d", n, moved, left, lost);
+    if (lost) dm_game_notice(b, "아이템 옮기기 중 문제가 있었어요 (로그 확인)");
+    else if (moved && !left) dm_game_notice(b, "숨은 칸에 있던 아이템을 모두 인벤토리로 옮겼어요");
+    else if (left && left != left_prev) { char m[200]; snprintf(m, sizeof m, "인벤토리가 꽉 차서 숨은 칸에 아이템 %d개가 남아 있어요 (자리를 비우면 자동으로 옮겨요)", left); dm_game_notice(b, m); }
+    left_prev = left;
+}
 void dm_charm_srv_tick(uint8_t *b, uint64_t G, uint64_t player) {   // 서버 틱(diag.c hud_tick) | server tick
-    static int yg = -1; if (yg < 0) yg = getenv("DM_YG") != NULL;
+    static int yg = -1, tick; if (yg < 0) yg = getenv("DM_YG") != NULL;
+    if (yg && player && b && ++tick % 240 == 0) migrate(b, G, player);
     if (!atomic_exchange(&g_req, 0) || !yg || !player || !b) return;
     uint64_t inv = *(uint64_t *)(player + 0x90), it = inv && *(uint32_t *)inv == 0x01020304 ? *(uint64_t *)(inv + 0x10) : 0;
     static citem L[256]; int n = 0, odd = 0;
@@ -93,24 +133,13 @@ void dm_charm_srv_tick(uint8_t *b, uint64_t G, uint64_t player) {   // 서버 �
     else if (!au) dm_game_notice(b, "소지품으로 돌아왔어요");
 }
 
-// 부적 칸(아래 8줄)에 놓아도 되는 물건: 종류 사슬에 char(부적·궁참·도감·피규어상자) / dola(인형) / odol / pokm / card 가 있는 것 | charm-area items by type chain
-static int charm_like(uint8_t *B, uint64_t it) {
-    static const char *K[] = {"char", "dola", "odol", "pokm", "card"}; static int row[4][5], have[4];
-    uint8_t ver = it ? *(uint8_t *)(it + 0x1bd) : 0; if (ver < 1 || ver > 3) return 0;
-    if (!have[ver]) { uint64_t t = *(uint64_t *)(B + 0x2d64a18 + (uint64_t)ver * 16), ty = t ? *(uint64_t *)(t + 0x1368) : 0, n = t ? *(uint64_t *)(t + 0x1370) : 0;
-        for (int k = 0; k < 5; k++) { row[ver][k] = -1; for (uint64_t r = 0; ty && r < n && r < 4096; r++) if (!memcmp((void *)(uintptr_t)(ty + r * 0xe8), K[k], 4)) { row[ver][k] = (int)r; break; } }
-        have[ver] = 1; LOG("부적 칸 종류 줄 번호 char %d dola %d odol %d pokm %d card %d", row[ver][0], row[ver][1], row[ver][2], row[ver][3], row[ver][4]); }
-    int (*is_type)(uint64_t, int) = (void *)(B + 0x574bc0);
-    for (int k = 0; k < 5; k++) if (row[ver][k] >= 0 && is_type(it, row[ver][k])) return 1;
-    return 0;
-}
 static uint8_t *main_base(void) { static uint8_t *B; if (!B) for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) B = (uint8_t *)g_mod[i].base; return B; }
 static int yg_on(void) { static int yg = -1; if (yg < 0) yg = getenv("DM_YG") != NULL; return yg; }
 static int yg_grid(uint64_t g) { return g && yg_on() && *(uint8_t *)(g + 0x10) == 10 && *(uint8_t *)(g + 0x11) == 2 * HALF; }
 
 // 놓기 판정 두 곳(0x5602a0 겹침 수 / 0x560470 범위·바꿔 들기)의 격자 얻기 bl 0x55ff70 을 대신 부른다(svc #0x91/#0x92, loader.c 실행 중 剪口).
-// 엽굵 10×16 캐릭터 격자: 평소 위 8줄 = 가방(화면), 아래 8줄 = 부적 칸(「부적함」으로 맞바꿔 봄). 손에 든 물건(서버·클라이언트 커서 = 인벤토리 +0x40)을 놓을 때만:
-//   ① 8·9번째 줄 경계에 걸치는 자리 → 못 놓음  ② 부적 칸에 부적류가 아닌 물건 → 못 놓음.
+// 인벤토리는 화면 10×8 하나(부적 효과는 원래대로 인벤토리 어디서나). 세이브 호환 때문에 시스템 격자는 10×16 그대로 두고,
+// 숨은 아래 8줄에는 손에 든 물건(서버·클라이언트 커서 = 인벤토리 +0x40)을 못 놓게 한다(경계 걸침 포함).
 // 세이브 불러오기·내부 배치(손에 든 물건이 아님)는 건드리지 않는다(예전 물건이 사라지지 않게).
 // y = w21, 높이 = w24(0x91, 너비 w23) / w27(0x92, 너비 w25, 물건 x23).
 void svc_inv_fit(uint64_t *regs, int hreg) {
@@ -122,9 +151,7 @@ void svc_inv_fit(uint64_t *regs, int hreg) {
     if (hreg == 27) { if (regs[23] != hand) return; }
     else { uint8_t ver = *(uint8_t *)(hand + 0x1bd); uint64_t t = ver >= 1 && ver <= 3 ? *(uint64_t *)(B + 0x2d64a18 + ver * 16) : 0, ir = t ? *(uint64_t *)(t + 0x15c0) : 0; uint32_t ix = *(uint32_t *)(hand + 4);
         if (!ir || ix >= *(uint32_t *)(t + 0x15c8) || *(uint8_t *)(ir + (uint64_t)ix * 0x1c0 + 0x11e) != (uint8_t)regs[23] || *(uint8_t *)(ir + (uint64_t)ix * 0x1c0 + 0x11f) != (uint8_t)regs[24]) return; }
-    if (y < HALF && y + h > HALF) { regs[0] = 0; return; }
-    int in_charm = atomic_load(&g_sw) ? y + h <= HALF : y >= HALF;   // 부적함을 보는 중이면 위 8줄이 부적 칸(맞바꿔 올라와 있음)
-    if (in_charm && !charm_like(B, hand)) regs[0] = 0;
+    if (y + h > HALF) regs[0] = 0;   // 아래 8줄(숨은 칸)에는 손으로 못 놓음
 }
 // 빈 자리 찾기(0x55f620: 줍기·사기·큐브 결과·창고에서 옮기기)의 격자 얻기 bl 0x55ff70 → svc #0x93.
 // 엽굵 10×16 격자면 줄 수만 8로 줄인 복사본을 돌려줘 위 8줄(가방)에서만 찾게 한다(가방이 차면 원래처럼 "공간 부족", 부적 칸으로 안 넘어감).
@@ -133,5 +160,5 @@ void svc_inv_find(uint64_t *regs) {
     uint8_t *B = main_base(); static __thread uint8_t sh[0x20];
     uint64_t g = ((uint64_t (*)(uint64_t, uint64_t, uint64_t))(B + 0x55ff70))(regs[0], regs[1], regs[2]); regs[0] = g;
     if (!yg_grid(g)) return;
-    memcpy(sh, (void *)(uintptr_t)g, sizeof sh); sh[0x11] = atomic_load(&g_sw) ? 0 : HALF; regs[0] = (uint64_t)(uintptr_t)sh;   // 부적함을 보는 중엔 가방이 아래로 내려가 있으므로 빈 자리 없음(공간 부족)
+    memcpy(sh, (void *)(uintptr_t)g, sizeof sh); sh[0x11] = HALF; regs[0] = (uint64_t)(uintptr_t)sh;
 }
