@@ -450,7 +450,7 @@ static void map_image(module_t *m, const char *dir) {
     if (m->base == MAP_FAILED) die("%s mmap", m->name);
     memcpy(m->base, raw, sz); free(raw); install_key_page(m);
 #ifdef __ANDROID__
-    rt_cuts(m, rt_at);
+    (void)rt_at; (void)rt_cuts;   // 인벤토리 10×8 하나로 바뀌어 실행 중 剪口는 쓰지 않음(필요하면 다시 켬)
 #endif
     uint64_t rx = (m->text_end + 0x3FFF) & ~0x3FFFull;
     if (mprotect(m->base, rx, PROT_READ | PROT_EXEC)) die("%s mprotect text", m->name);

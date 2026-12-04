@@ -31,7 +31,7 @@ for i, r in enumerate(vr):
     for b, off in BLK:
         for k, c in enumerate(('Left', 'Right', 'Top', 'Bottom')): struct.pack_into('<i', B, o + off + 4 * k, num(g[b + c]))
         if b == 'grid':
-            B[o + 16] = num(g['gridX']) & 0xff; B[o + 17] = (16 if base in CLS else num(g['gridY'])) & 0xff   # 캐릭터: 10×16(위 8줄 소지품 + 아래 8줄 부적 소지품, dm/host/dm_charm.c)
+            B[o + 16] = num(g['gridX']) & 0xff; B[o + 17] = (8 if base in CLS else num(g['gridY'])) & 0xff   # 캐릭터: 10×8 하나(부적 효과는 인벤토리 어디서나)
             B[o + 36] = num(g['gridBoxWidth']) & 0xff; B[o + 37] = num(g['gridBoxHeight']) & 0xff
         elif b != 'inv':
             B[o + off + 16] = num(g[b + 'Width']) & 0xff; B[o + off + 17] = num(g[b + 'Height']) & 0xff
@@ -47,7 +47,7 @@ for c in L['children']:
 arm = {c['name']: c['fields']['rect'] for c in L['children'] if c['name'] in ('background_right_arm', 'background_left_arm')}
 # 엽굵 PC 컨트롤러 레이아웃 파일을 통째로 쓰면 폰 게임이 그 파일을 버리고 원본 화면을 씀(데이터 39 실측: 원본 4줄 격자·배경 그대로).
 # 원본 터치 레이아웃(xtouch)을 뼈대로, 같은 이름 위젯의 위치(rect)만 엽굵 값으로, 배경 그림·격자 줄 수만 바꿈
-# 격자: 화면 10×8 하나(시스템 격자 10×16 은 세이브 호환용, 아래 8줄은 숨김·못 놓음 — dm/host/dm_charm.c), 칸 원래 크기. 배경은 invbg_charm.py 가 10×8 로 다시 그림
+# 격자: 10×8 하나, 칸 원래 크기. 배경은 invbg_charm.py 가 10×8 로 다시 그림
 GRIDF = {'rect': {'x': 194, 'y': 586}, 'cellCount': {'x': 10, 'y': 8}}
 def _loose(t):
     t = re.sub(r'//[^\n]*', '', t); t = re.sub(r',(\s*[}\]])', r'\1', t); return json.loads(t)

@@ -87,7 +87,7 @@ static void migrate(uint8_t *b, uint64_t G, uint64_t player) {
 }
 void dm_charm_srv_tick(uint8_t *b, uint64_t G, uint64_t player) {   // 서버 틱(diag.c hud_tick) | server tick
     static int yg = -1, tick; if (yg < 0) yg = getenv("DM_YG") != NULL;
-    if (yg && player && b && ++tick % 240 == 0) migrate(b, G, player);
+    (void)tick; (void)migrate;   // 인벤토리 10×8 하나로 바뀌어 숨은 칸 정리는 안 씀
     if (!atomic_exchange(&g_req, 0) || !yg || !player || !b) return;
     uint64_t inv = *(uint64_t *)(player + 0x90), it = inv && *(uint32_t *)inv == 0x01020304 ? *(uint64_t *)(inv + 0x10) : 0;
     static citem L[256]; int n = 0, odd = 0;
