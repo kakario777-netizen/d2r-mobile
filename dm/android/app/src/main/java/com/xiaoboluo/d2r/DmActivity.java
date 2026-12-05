@@ -383,7 +383,7 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
     private static final String[] YG_RESIST_NAMES = {"원본 (0 / -40 / -100)", "엽굵 (-30 / -200 / -400)", "쉽게 (0 / 0 / 0)", "어렵게 (-50 / -300 / -600)"};
     private static final String[] YG_RESIST = {null, "-30,-200,-400", "0,0,0", "-50,-300,-600"};
     private static final String[] YG_MODES = {"오리지널", "엽굵 모드", "드랍율 엽굵 모드"};
-    // 모드 선택 화면: 디아2 느낌(어두운 바탕 + 금색 제목 + 디아 버튼). 화질은 지난 선택을 기억, 인원수는 게임 안 HUD 에서, 난이도는 캐릭터 선택 화면의 「난이도」 버튼에서
+    // 모드 선택 화면: 디아2 느낌(어두운 바탕 + 금색 제목 + 디아 버튼). 화질은 지난 선택을 기억, 인원수는 게임 안에서, 몬스터 저항 감소는 게임 설정 「사용자 지정」 페이지에서
     private void askYgMode() {
         if (ygAsking) return;
         ygAsking = true;
@@ -423,7 +423,7 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
                 Os.setenv("DM_3D_SCALE_FLOOR", "0.5", true);
             }
             Os.unsetenv("DM_PLAYERS");   // 인원수는 게임 안 HUD 에서 고름
-            applyResist(pref);
+            Os.unsetenv("DM_YG_RESIST");   // 몬스터 저항 감소는 게임 설정 「사용자 지정」 페이지에서(dm_custom.c yg_resist)
             if (which >= 1) {   // 엽굵 모드 둘은 세이브(save_yg)를 같이 쓴다
                 File save = new File(getFilesDir(), "save_yg");
                 save.mkdirs();
@@ -440,21 +440,6 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
         } catch (ErrnoException e) { showStartError(getString(R.string.dmAndroidStorage)); return; }
         ygMode = which;
         startHost();
-    }
-    private void applyResist(android.content.SharedPreferences pref) throws ErrnoException {
-        int rs = Math.max(0, Math.min(YG_RESIST.length - 1, pref.getInt("resist", 0)));
-        if (YG_RESIST[rs] != null) Os.setenv("DM_YG_RESIST", YG_RESIST[rs], true); else Os.unsetenv("DM_YG_RESIST");   // 게임이 30틱마다 다시 읽음(dm_rift.c)
-    }
-    // 캐릭터 선택 화면의 「난이도」 버튼: 저항 감소 단계 고르기(실행 중에도 바로 적용)
-    private void pickResist(YgDiaButton b) {
-        final android.content.SharedPreferences pref = getSharedPreferences("yg_settings", MODE_PRIVATE);
-        new AlertDialog.Builder(this).setTitle("난이도 (몬스터 저항 감소)")
-            .setSingleChoiceItems(YG_RESIST_NAMES, Math.max(0, Math.min(YG_RESIST.length - 1, pref.getInt("resist", 0))), (dd, w) -> {
-                pref.edit().putInt("resist", w).apply();
-                try { applyResist(pref); } catch (ErrnoException ignored) { }
-                b.setLabel("난이도: " + YG_RESIST_NAMES[w].replaceAll(" \\(.*", ""));
-                dd.dismiss();
-            }).show();
     }
 
     // 지난 실행의 로그(boot.log)를 Download/S2X/D2R Mobile/yg/boot_last.log 로 복사 — 튕겼을 때 원인 확인용
@@ -555,13 +540,7 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
             try { for (String l : new String(java.nio.file.Files.readAllBytes(new File(getFilesDir(), "dm/pack_info.txt").toPath()), "UTF-8").split("\n"))
                     if (l.startsWith("YG=")) dataVer = l.substring(3).trim(); } catch (Exception ignored) { }
             ygUpdate.setVersion(getString(R.string.ygBuild), dataVer + " (" + YG_MODES[Math.max(0, ygMode)] + ")");
-            if (ygMode >= 1) {   // 엽굵 모드: 업데이트 버튼 아래 「난이도」 버튼(캐릭터 선택 화면에서만)
-                int rs = Math.max(0, Math.min(YG_RESIST.length - 1, getSharedPreferences("yg_settings", MODE_PRIVATE).getInt("resist", 0)));
-                final YgDiaButton[] db = new YgDiaButton[1];
-                db[0] = new YgDiaButton(this, "난이도: " + YG_RESIST_NAMES[rs].replaceAll(" \\(.*", ""), 14, () -> pickResist(db[0]));
-                FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams((int) (150 * d), (int) (40 * d), android.view.Gravity.TOP | android.view.Gravity.START);
-                dlp.leftMargin = (int) (28 * d); dlp.topMargin = (int) (16 * d + 80 * d);
-                gameFrame.addView(db[0], dlp); db[0].outOfGameOnly(); } }
+            }
         ygUpdate.start();
         nativeFocus(3);
     }

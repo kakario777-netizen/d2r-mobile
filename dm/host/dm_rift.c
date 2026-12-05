@@ -1318,14 +1318,15 @@ static int guard_wave(uint64_t G, uint64_t player, uint32_t t, int lowhp) {
     if (n) { if (w == 0) say(nw == 2 && n == 2 ? "dmRiftSayGuardians" : "dmRiftSayGuardian"); else say("dmRiftSayWave", w + 1, K.nwave); } return 1; }
 // 엽굵 모드판「난이도 변경하기」: 앱 시작 설정이 DM_YG_RESIST="보통,악몽,지옥"(저항 감소)로 넘김 → difficultylevels 행 +0 ResistPenalty 를 그 값으로(표는 전역, 매 틱 확인)
 // yg build "difficulty" setting: the launcher passes DM_YG_RESIST="normal,nightmare,hell" (resist penalty) → write ResistPenalty (+0) of each difficultylevels row
-static void resist_apply(uint64_t G) {   // 앱 캐릭터 선택 화면의 「난이도」 버튼이 실행 중에도 DM_YG_RESIST 를 바꾼다 → 30틱마다 다시 읽음, 지우면 원래 값으로 | the in-app button changes DM_YG_RESIST at run time: reread every 30 ticks, restore originals when unset
-    static int st, v[3], orig[3], have_orig, cnt; static char last[64];
+static void resist_apply(uint64_t G) {   // 게임 설정 「사용자 지정」 페이지의 「몬스터 저항 감소」(dm_custom.c yg_resist, 엽굵 모드만) → 30틱마다 읽어 바로 반영, 원본이면 원래 값으로
+    static const int V[4][3] = { { 0, 0, 0 }, { -30, -200, -400 }, { 0, 0, 0 }, { -50, -300, -600 } };   // [0] 은 안 씀(원본 = 처음 읽은 값)
+    static int lvl = -1, orig[3], have_orig, cnt; static int yg = -1; if (yg < 0) yg = getenv("DM_YG") != NULL; if (!yg) return;
     uint64_t T = tables(G), base = T ? rd(T + 0x1518) : 0; uint32_t n = T ? *(uint32_t *)(uintptr_t)(T + 0x1520) : 0; if (!base || n < 3) return;
     if (!have_orig) { for (int i = 0; i < 3; i++) orig[i] = *(int32_t *)(uintptr_t)(base + (uint64_t)i * 0x84); have_orig = 1; }
-    if (cnt++ % 30 == 0) { const char *e = getenv("DM_YG_RESIST"); char cur[64]; strlcpy(cur, e ? e : "", sizeof cur);
-        if (strcmp(cur, last)) { strlcpy(last, cur, sizeof last); st = cur[0] && sscanf(cur, "%d,%d,%d", &v[0], &v[1], &v[2]) == 3;
-            if (!st) memcpy(v, orig, sizeof v); LOG("난이도 변경: 저항 감소 %d / %d / %d%s", v[0], v[1], v[2], st ? "" : "(원본)"); } }
-    for (int i = 0; i < 3; i++) { int32_t *p = (int32_t *)(uintptr_t)(base + (uint64_t)i * 0x84); int want = st ? v[i] : orig[i]; if (*p != want) *p = want; }
+    if (cnt++ % 30 == 0) { int dm_custom_get(const char *); int l = dm_custom_get("yg_resist"); if (l < 0 || l > 3) l = 0;
+        if (l != lvl) { lvl = l; LOG("난이도 변경: 몬스터 저항 감소 단계 %d (%d / %d / %d)", l, l ? V[l][0] : orig[0], l ? V[l][1] : orig[1], l ? V[l][2] : orig[2]); } }
+    if (lvl < 0) return;
+    for (int i = 0; i < 3; i++) { int32_t *p = (int32_t *)(uintptr_t)(base + (uint64_t)i * 0x84); int want = lvl ? V[lvl][i] : orig[i]; if (*p != want) *p = want; }
 }
 void dm_rift_tick(uint64_t G, uint64_t player, uint8_t *main_base) {
     B = main_base; if (!G || !player || !B) return;
