@@ -150,13 +150,17 @@ static uint8_t *d2s_read(const char *wd, size_t *n) {   // 工作目录里本角
     fseek(f, 0, SEEK_END); long L = ftell(f); fseek(f, 0, SEEK_SET); d = L > 0 && L < (16 << 20) ? malloc((size_t)L) : NULL; *n = d ? fread(d, 1, (size_t)L, f) : 0; fclose(f);
     if (!*n) { free(d); d = NULL; } return d; }
 int dm_pages_cur(void) { return atomic_load(&g_pcur_pub); }   // 界面读：当前第几页（0 起） | UI read: the current page number (0-based)
-int dm_pages_count(void) { return PGN; }
+// 엽굵 모드판: 개인 창고는 5페이지(PGNAV). 저장 칸은 PGN(옛 200페이지 파일도 읽힘); 5페이지 뒤에 물건이 남은 페이지가 있으면 거기까지는 보이게 | yg build: 5 personal pages; pages beyond 5 that still hold items stay reachable
+#define PGNAV 5
+static _Atomic int g_pnav = PGNAV;
+static void pnav_update(void) { int n = PGNAV; for (int pg = PGN - 1; pg >= PGNAV; pg--) if (g_pp[pg].n || pg == g_pcur) { n = pg + 1; break; } atomic_store(&g_pnav, n); }
+int dm_pages_count(void) { return atomic_load(&g_pnav); }
 void dm_pages_request_flip(int dir) { atomic_store(&g_preq, dir < 0 ? -1 : 1); }
-void dm_pages_request_jump(int d) { atomic_store(&g_preq, d); }   // 페이지 번호를 누르면 10페이지씩(끝을 넘으면 1페이지로) | tapping the page number jumps 10 pages (wraps to page 1 past the end)
+void dm_pages_request_goto(int page) { atomic_store(&g_preq, 1000 + page); }   // 0 起 페이지로 바로(첫/끝 버튼, 번호 입력) | go straight to a 0-based page (first / last buttons, number entry)
 static void ppage_free(ppage *p) { for (int i = 0; i < p->n; i++) free(p->it[i].bits); free(p->it); p->n = 0; p->it = NULL; }
 static void pitem_dup(ppage *p, const pitem *it) { uint8_t *c = malloc(it->len); pitem *m = realloc(p->it, sizeof(pitem) * (size_t)(p->n + 1)); if (m) p->it = m; if (!c || !m) { free(c); return; } memcpy(c, it->bits, it->len); p->it[p->n] = *it; p->it[p->n++].bits = c; }
 static void pend_clear(void) { ppage_free(&g_pA); ppage_free(&g_pB); ppage_free(&g_pS0); }
-static void pages_clear(void) { pend_clear(); for (int i = 0; i < PGN; i++) ppage_free(&g_pp[i]); g_pcur = 0; g_ppend = 0; g_pdirty = 0; atomic_store(&g_pcur_pub, 0); }
+static void pages_clear(void) { pend_clear(); for (int i = 0; i < PGN; i++) ppage_free(&g_pp[i]); g_pcur = 0; g_ppend = 0; g_pdirty = 0; atomic_store(&g_pcur_pub, 0); pnav_update(); }
 static void pages_path(char *p, size_t n, const char *wd) { snprintf(p, n, "%s/%s/%s.swpage", wd, g_pchar, g_pchar); }
 static int ppage_read(FILE *f, ppage *p) {   // 一页：件数 u16，每件 x、y、长度 u16、位流；读坏返回 −1（读好的件留着） | One page: item count u16, then per item x, y, length u16, bit stream; returns -1 on a bad read (items read so far are kept)
     uint8_t c[2]; if (fread(c, 1, 2, f) != 2) return -1; int n = *(uint16_t *)c; if (!n) return 0;
@@ -214,7 +218,7 @@ static void pages_load(uint8_t *b, uint64_t player) {   // 进局读一次（工
           // so what got removed was the original the player had put in the personal stash (personal stash emptied). The sources of duplication are closed at the root (pending page turns settled, merge list crossed off against all saves); only the reading is kept here
           if (!dm_bits_simple(it->bits, it->len) && dm_blobs_have(bl, nb, it->bits, it->len)) { LOG("【红】个人仓库：第 %d 页格 %d,%d 那件的字节在原版存档里也有一份（不删，只记）", pg + 1, it->x, it->y); drop++; } i++; }
       dm_blobs_free(bl, nb); (void)drop; }   // 只记不删：页槽没改，不因此回写（落定翻页设的 g_pdirty 保留） | Log only, do not remove: the page slots did not change, so no write-back for this (g_pdirty set by settling a turn is kept)
-    atomic_store(&g_pcur_pub, g_pcur); tot = 0; for (int pg = 0; pg < PGN; pg++) tot += g_pp[pg].n;   // 落定后重数 | Recount after settling
+    atomic_store(&g_pcur_pub, g_pcur); pnav_update(); tot = 0; for (int pg = 0; pg < PGN; pg++) tot += g_pp[pg].n;   // 落定后重数 | Recount after settling
     LOG("个人仓库：%s 当前第 %d 页，另外几页共 %d 件", g_pchar, g_pcur + 1, tot);
 }
 static int pages_save(const char *wd) {   // 写进工作目录（临时文件再改名）；只在提交前钩子里调 | Write into the working directory (temp file then rename); called only in the pre-commit hook
@@ -229,7 +233,7 @@ static int pages_save(const char *wd) {   // 写进工作目录（临时文件�
 }
 static void pages_flip(uint8_t *b, uint64_t G, uint64_t player, int dir) {
     if (g_ppend) { LOG("个人仓库：上一次翻页还没落盘，这次不翻"); return; }
-    int tgt = g_pcur + dir; if (dir > 1 && tgt >= PGN) tgt = 0; if (tgt < 0 || tgt >= PGN || tgt == g_pcur) return;   // 不回绕（同原版共享页） | No wrap-around (same as the original game's shared pages)
+    int nav = dm_pages_count(), tgt = dir >= 1000 ? dir - 1000 : g_pcur + dir; if (tgt >= nav) tgt = nav - 1; if (tgt < 0 || tgt == g_pcur) return;   // 不回绕（同原版共享页） | No wrap-around (same as the original game's shared pages)
     uint64_t t0 = pf_now(); pend_clear();
     uint64_t inv = *(uint64_t *)(player + 0x90), it = inv && *(uint32_t *)inv == 0x01020304 ? *(uint64_t *)(inv + 0x10) : 0, list[256]; int n = 0;
     for (int k = 0; it && k < 2048 && n < 256; k++) { uint64_t d = *(uint64_t *)(it + 0x10); if (!d) break; if (*(uint32_t *)(it + 0xc) == 0 && *(uint8_t *)(d + 0x55) == 4) list[n++] = it; it = *(uint64_t *)(d + 0xb0); }
@@ -250,7 +254,7 @@ static void pages_flip(uint8_t *b, uint64_t G, uint64_t player, int dir) {
     for (int i = 0; i < out.n; i++) pitem_dup(&g_pA, &out.it[i]);   // 格里搬出的（并进残留之前） | Moved out of the grid (before merging leftovers)
     for (int i = 0; i < g_pp[g_pcur].n; i++) pitem_dup(&g_pS0, &g_pp[g_pcur].it[i]);
     if (g_pp[g_pcur].n) { LOG("【红】个人仓库：第 %d 页槽里有 %d 件放不回的，并进这次搬出的", g_pcur + 1, g_pp[g_pcur].n); pitem *m = realloc(out.it, sizeof(pitem) * (size_t)(out.n + g_pp[g_pcur].n)); if (m) { out.it = m; memcpy(out.it + out.n, g_pp[g_pcur].it, sizeof(pitem) * (size_t)g_pp[g_pcur].n); out.n += g_pp[g_pcur].n; free(g_pp[g_pcur].it); g_pp[g_pcur].it = NULL; g_pp[g_pcur].n = 0; } }
-    g_pp[g_pcur] = out; int from = g_pcur; g_pfrom = from; g_pto = tgt; { const char *wd = dm_save_workdir(); size_t dn = 0; uint8_t *d = !g_ser_infl && wd ? d2s_read(wd, &dn) : NULL; g_pH0 = d ? dm_fnv64(d, dn) : 0; free(d); } g_pcur = tgt; g_ppend = 1; atomic_store(&g_pcur_pub, g_pcur);
+    g_pp[g_pcur] = out; int from = g_pcur; g_pfrom = from; g_pto = tgt; { const char *wd = dm_save_workdir(); size_t dn = 0; uint8_t *d = !g_ser_infl && wd ? d2s_read(wd, &dn) : NULL; g_pH0 = d ? dm_fnv64(d, dn) : 0; free(d); } g_pcur = tgt; g_ppend = 1; atomic_store(&g_pcur_pub, g_pcur); pnav_update();
     ((void (*)(uint64_t, int))(b + 0x5cadb0))(player, 1);
     int sv = getenv("DM_TEST_PG_NOSAVE") ? -9 : dm_request_save();   // 测试开关 DM_TEST_PG_NOSAVE=1：翻完不请存盘（配合杀进程验「翻页后、落盘前」掉电） | Test switch DM_TEST_PG_NOSAVE=1: do not request a save after flipping (combine with killing the process to verify power loss "after the page flip, before persisting")
     g_pmade = dm_fs_commit_count(); g_pmore = 0;

@@ -45,8 +45,19 @@ def layout(text):
                       for c, (x, y, w, h) in slots().items())
     k = j + 1; rest = text[k:]; close = rest.lstrip()
     return text[:k] + '\n' + rows + (',' if not close.startswith(']') else '') + rest
+# 엽굵 모드판: 개인 창고 페이지 줄에 「<<」 첫 페이지 / 「>>」 끝 페이지 버튼(화살표 두 개를 겹쳐 그림). TouchPgPage 안에 넣어 개인 탭에서만 보임(dm_cursor.c 가 누름 처리)
+def pgbuttons(text):
+    i = text.find('"TouchPgPage_Text"');
+    if i < 0: return text
+    j = text.find('}}]', i); assert j > 0
+    def arrow(nm, side, bx, ix):
+        f = 'PANEL\\\\Stash\\\\Stash_%sArrow' % side
+        return (', {"type": "ImageWidget", "name": "%s_Img", "fields": {"rect": {"x": %d, "y": 1159}, "filename": "%s"}}'
+                ', {"type": "ButtonWidget", "name": "%s", "fields": {"rect": {"x": %d, "y": 1159, "width": 64, "height": 64}, "filename": "%s", "normalFrame": 0, "pressedFrame": 2, "hoveredFrame": 1, "disabledFrame": 3}}') % (nm, ix, f, nm, bx, f)
+    add = arrow('TouchPgFirst', 'Left', 523, 543) + arrow('TouchPgLast', 'Right', 1085, 1065)
+    return text[:j + 2] + add + text[j + 2:]
 os.makedirs(OUT, exist_ok=True); art()
 for rel in ('data/global/ui/layouts/xtouch_lay/bankexpansionlayouthd.json', 'data/global/ui/layouts/controller/bankexpansionlayouthd.json'):
-    t = casc_path.read(ROMFS2, rel).decode('utf-8-sig'); nt = layout(t)
+    t = casc_path.read(ROMFS2, rel).decode('utf-8-sig'); nt = pgbuttons(layout(t))
     open(os.path.join(OUT, rel.replace('/', '__')), 'w', encoding='utf-8').write(nt)
 print('칸', len(slots()), '그림·배치 완료')
