@@ -383,66 +383,77 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
     private static final String[] YG_RESIST_NAMES = {"원본 (0 / -40 / -100)", "엽굵 (-30 / -200 / -400)", "쉽게 (0 / 0 / 0)", "어렵게 (-50 / -300 / -600)"};
     private static final String[] YG_RESIST = {null, "-30,-200,-400", "0,0,0", "-50,-300,-600"};
     private static final String[] YG_MODES = {"오리지널", "엽굵 모드", "드랍율 엽굵 모드"};
+    // 모드 선택 화면: 디아2 느낌(어두운 바탕 + 금색 제목 + 디아 버튼). 화질은 지난 선택을 기억, 인원수는 게임 안 HUD 에서, 난이도는 캐릭터 선택 화면의 「난이도」 버튼에서
     private void askYgMode() {
         if (ygAsking) return;
         ygAsking = true;
-        final android.widget.CheckBox low = new android.widget.CheckBox(this);
-        low.setText("저화질 (렉 줄이기: 720p, 3D 하한 0.5)");
-        int pad = (int) (20 * getResources().getDisplayMetrics().density);
-        low.setPadding(pad / 2, pad / 2, pad, pad / 2);
-        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
-        box.setOrientation(android.widget.LinearLayout.VERTICAL);
-        box.setPadding(pad, 0, pad, 0);
-        box.addView(low);
-        // 설정: 인원수(/players 1~8)·난이도 변경하기(저항 감소) — 앱에 저장해 두고 매번 시작할 때 적용
         final android.content.SharedPreferences pref = getSharedPreferences("yg_settings", MODE_PRIVATE);
-        final android.widget.TextView plab = new android.widget.TextView(this);
-        final android.widget.SeekBar pbar = new android.widget.SeekBar(this);
-        pbar.setMax(7); pbar.setProgress(Math.max(0, Math.min(7, pref.getInt("players", 1) - 1)));
-        plab.setText("인원수 (/players): " + (pbar.getProgress() + 1) + "명");
-        plab.setPadding(pad / 2, pad / 2, 0, 0);
-        pbar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(android.widget.SeekBar b, int v, boolean u) { plab.setText("인원수 (/players): " + (v + 1) + "명"); }
-            @Override public void onStartTrackingTouch(android.widget.SeekBar b) {}
-            @Override public void onStopTrackingTouch(android.widget.SeekBar b) { pref.edit().putInt("players", b.getProgress() + 1).apply(); }
-        });
-        box.addView(plab); box.addView(pbar);
-        final android.widget.Button diff = new android.widget.Button(this);
-        diff.setText("난이도 변경하기: " + YG_RESIST_NAMES[Math.max(0, Math.min(YG_RESIST.length - 1, pref.getInt("resist", 0)))]);
-        diff.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("난이도 변경하기 (저항 감소)")
+        final float d = getResources().getDisplayMetrics().density;
+        FrameLayout root = new FrameLayout(this);
+        root.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF1B1511, 0xFF0B0907, 0xFF000000}));
+        android.widget.LinearLayout col = new android.widget.LinearLayout(this);
+        col.setOrientation(android.widget.LinearLayout.VERTICAL); col.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        android.widget.TextView t1 = new android.widget.TextView(this), t2 = new android.widget.TextView(this);
+        t1.setText("DIABLO II"); t1.setTextColor(0xFFC7B377); t1.setTextSize(40); t1.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD));
+        t1.setShadowLayer(8 * d, 0, 0, 0xFF8A2A10); t1.setLetterSpacing(0.12f);
+        t2.setText("엽굵 모드판"); t2.setTextColor(0xFFA89A78); t2.setTextSize(16); t2.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.NORMAL));
+        t2.setPadding(0, 0, 0, (int) (22 * d));
+        col.addView(t1); col.addView(t2);
+        for (int k = 0; k < YG_MODES.length; k++) {
+            final int which = k;
+            YgDiaButton b = new YgDiaButton(this, YG_MODES[k], 18, () -> startYgMode(which, pref));
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams((int) (300 * d), (int) (54 * d)); lp.bottomMargin = (int) (12 * d);
+            col.addView(b, lp);
+        }
+        final String[] Q = {"화질: 기본", "화질: 저화질 (렉 줄이기)"};
+        final YgDiaButton[] qb = new YgDiaButton[1];
+        qb[0] = new YgDiaButton(this, Q[pref.getBoolean("lowq", false) ? 1 : 0], 14, () -> {
+            boolean v = !pref.getBoolean("lowq", false); pref.edit().putBoolean("lowq", v).apply(); qb[0].setLabel(Q[v ? 1 : 0]); });
+        android.widget.LinearLayout.LayoutParams qlp = new android.widget.LinearLayout.LayoutParams((int) (220 * d), (int) (40 * d)); qlp.topMargin = (int) (14 * d);
+        col.addView(qb[0], qlp);
+        root.addView(col, new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER));
+        setContentView(root);
+    }
+    private void startYgMode(int which, android.content.SharedPreferences pref) {
+        if (!ygAsking) return;
+        ygAsking = false;
+        try {
+            if (pref.getBoolean("lowq", false)) {
+                Os.setenv("DM_ANDROID_RES", "720", true);
+                Os.setenv("DM_3D_SCALE_FLOOR", "0.5", true);
+            }
+            Os.unsetenv("DM_PLAYERS");   // 인원수는 게임 안 HUD 에서 고름
+            applyResist(pref);
+            if (which >= 1) {   // 엽굵 모드 둘은 세이브(save_yg)를 같이 쓴다
+                File save = new File(getFilesDir(), "save_yg");
+                save.mkdirs();
+                Os.setenv("DM_YG", "1", true);
+                Os.setenv("DM_SAVE", save.getAbsolutePath(), true);
+                if (which == 2) Os.setenv("DM_YGDROP", "1", true); else Os.unsetenv("DM_YGDROP");
+                // 테스트 아이템 깔기 기능은 뺐음(실제 플레이로 테스트). 남아 있는 testkit 파일은 지움
+                new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "S2X/D2R Mobile/yg/testkit").delete();
+                Os.unsetenv("DM_TEST_GIVE");
+            } else {
+                Os.unsetenv("DM_YG");
+                Os.unsetenv("DM_YGDROP");
+            }
+        } catch (ErrnoException e) { showStartError(getString(R.string.dmAndroidStorage)); return; }
+        ygMode = which;
+        startHost();
+    }
+    private void applyResist(android.content.SharedPreferences pref) throws ErrnoException {
+        int rs = Math.max(0, Math.min(YG_RESIST.length - 1, pref.getInt("resist", 0)));
+        if (YG_RESIST[rs] != null) Os.setenv("DM_YG_RESIST", YG_RESIST[rs], true); else Os.unsetenv("DM_YG_RESIST");   // 게임이 30틱마다 다시 읽음(dm_rift.c)
+    }
+    // 캐릭터 선택 화면의 「난이도」 버튼: 저항 감소 단계 고르기(실행 중에도 바로 적용)
+    private void pickResist(YgDiaButton b) {
+        final android.content.SharedPreferences pref = getSharedPreferences("yg_settings", MODE_PRIVATE);
+        new AlertDialog.Builder(this).setTitle("난이도 (몬스터 저항 감소)")
             .setSingleChoiceItems(YG_RESIST_NAMES, Math.max(0, Math.min(YG_RESIST.length - 1, pref.getInt("resist", 0))), (dd, w) -> {
                 pref.edit().putInt("resist", w).apply();
-                diff.setText("난이도 변경하기: " + YG_RESIST_NAMES[w]);
+                try { applyResist(pref); } catch (ErrnoException ignored) { }
+                b.setLabel("난이도: " + YG_RESIST_NAMES[w].replaceAll(" \\(.*", ""));
                 dd.dismiss();
-            }).show());
-        box.addView(diff);
-        new AlertDialog.Builder(this).setTitle("디아2 엽굵").setCancelable(false).setView(box)
-            .setItems(YG_MODES, (d, which) -> {
-                ygAsking = false;
-                try {
-                    if (low.isChecked()) {
-                        Os.setenv("DM_ANDROID_RES", "720", true);
-                        Os.setenv("DM_3D_SCALE_FLOOR", "0.5", true);
-                    }
-                    Os.setenv("DM_PLAYERS", Integer.toString(pbar.getProgress() + 1), true);
-                    int rs = Math.max(0, Math.min(YG_RESIST.length - 1, pref.getInt("resist", 0)));
-                    if (YG_RESIST[rs] != null) Os.setenv("DM_YG_RESIST", YG_RESIST[rs], true); else Os.unsetenv("DM_YG_RESIST");
-                    if (which >= 1) {   // 엽굵 모드 둘은 세이브(save_yg)를 같이 쓴다
-                        File save = new File(getFilesDir(), "save_yg");
-                        save.mkdirs();
-                        Os.setenv("DM_YG", "1", true);
-                        Os.setenv("DM_SAVE", save.getAbsolutePath(), true);
-                        if (which == 2) Os.setenv("DM_YGDROP", "1", true); else Os.unsetenv("DM_YGDROP");
-                        // 테스트 아이템 깔기 기능은 뺐음(실제 플레이로 테스트). 남아 있는 testkit 파일은 지움
-                        new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "S2X/D2R Mobile/yg/testkit").delete();
-                        Os.unsetenv("DM_TEST_GIVE");
-                    } else {
-                        Os.unsetenv("DM_YG");
-                        Os.unsetenv("DM_YGDROP");
-                    }
-                } catch (ErrnoException e) { showStartError(getString(R.string.dmAndroidStorage)); return; }
-                ygMode = which;
-                startHost();
             }).show();
     }
 
@@ -543,7 +554,14 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
             String dataVer = "없음";
             try { for (String l : new String(java.nio.file.Files.readAllBytes(new File(getFilesDir(), "dm/pack_info.txt").toPath()), "UTF-8").split("\n"))
                     if (l.startsWith("YG=")) dataVer = l.substring(3).trim(); } catch (Exception ignored) { }
-            ygUpdate.setVersion(getString(R.string.ygBuild), dataVer + " (" + YG_MODES[Math.max(0, ygMode)] + ")"); }
+            ygUpdate.setVersion(getString(R.string.ygBuild), dataVer + " (" + YG_MODES[Math.max(0, ygMode)] + ")");
+            if (ygMode >= 1) {   // 엽굵 모드: 업데이트 버튼 아래 「난이도」 버튼(캐릭터 선택 화면에서만)
+                int rs = Math.max(0, Math.min(YG_RESIST.length - 1, getSharedPreferences("yg_settings", MODE_PRIVATE).getInt("resist", 0)));
+                final YgDiaButton[] db = new YgDiaButton[1];
+                db[0] = new YgDiaButton(this, "난이도: " + YG_RESIST_NAMES[rs].replaceAll(" \\(.*", ""), 14, () -> pickResist(db[0]));
+                FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams((int) (150 * d), (int) (40 * d), android.view.Gravity.TOP | android.view.Gravity.START);
+                dlp.leftMargin = (int) (28 * d); dlp.topMargin = (int) (16 * d + 80 * d);
+                gameFrame.addView(db[0], dlp); db[0].outOfGameOnly(); } }
         ygUpdate.start();
         nativeFocus(3);
     }
