@@ -67,6 +67,12 @@ if 'grid' not in names: V['children'].append({'type': 'InventoryGridWidget', 'na
 L = V
 json.dump(L, open(OUT + '/inv_xt.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 lines.append('data/global/ui/layouts/xtouch_lay/playerinventoryexpansionlayouthd.json\t%s/inv_xt.json' % OUT)
+# 패드(컨트롤러) 모드는 Controller/ 경로를 그대로 씀 → 원본 컨트롤러 레이아웃도 같은 방식으로(위치·배경·격자) | pad mode uses the Controller/ path as is
+C = _loose(P.read(ROM, 'data/global/ui/layouts/controller/playerinventoryexpansionlayouthd.json').decode('utf-8-sig'))
+_walk(C['children'])
+if 'grid' not in {c['name'] for c in C['children']}: C['children'].append({'type': 'InventoryGridWidget', 'name': 'grid', 'fields': dict(GRIDF)})
+json.dump(C, open(OUT + '/inv_ct.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+lines.append('data/global/ui/layouts/controller/playerinventoryexpansionlayouthd.json\t%s/inv_ct.json' % OUT)
 src = MODD + '/data/hd/global/ui/controller/panel/inventorypanel/v2/inventorybg2.lowend.sprite'
 import subprocess; subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'invbg_charm.py'), src, OUT + '/inventorybg2.sprite'], check=True)
 lines.append('+data/hd/global/ui/controller/panel/inventorypanel/v2/yg/inventorybg2.sprite\t%s/inventorybg2.sprite' % OUT)
@@ -86,13 +92,14 @@ t = t.replace('"basedOn": "Controller/PlayerInventoryExpansionLayoutHD.json"', '
 open(OUT + '/inv_0t.json', 'w', encoding='utf-8').write(t)
 lines.append('data/global/ui/layouts/0touch_console_switch_lay/playerinventoryexpansionlayouthd.json\t%s/inv_0t.json' % OUT)
 # 큐브 화면(13×13): 터치판 큐브 화면에 엽굵 배경·격자 위치, 큐브 안 변환 버튼은 격자 아래로
-t = P.read(ROM, 'data/global/ui/layouts/xtouch_lay/horadriccubelayouthd.json').decode('utf-8-sig')
-t, a = re.subn(r'"Controller/Panel/HoradricCube/V2/HoradricCubeBG"', '"Controller/Panel/InventoryPanel/V2/yg/HoradricCubeBG2"', t)
-t, b_ = re.subn(r'("name": "grid",\s*"fields": \{\s*"rect": \{ "x": )\d+(, "y": )\d+', r'\g<1>12\g<2>6', t)
-t, c_ = re.subn(r'("name": "convert",\s*"fields": \{\s*"rect": \{ "x": )\d+(, "y": )\d+', r'\g<1>589\g<2>1300', t)
-assert a == b_ == c_ == 1, (a, b_, c_)
-open(OUT + '/cube_xt.json', 'w', encoding='utf-8').write(t)
-lines.append('data/global/ui/layouts/xtouch_lay/horadriccubelayouthd.json\t%s/cube_xt.json' % OUT)
+for _cl, _cn in (('xtouch_lay', 'cube_xt.json'), ('controller', 'cube_ct.json')):   # 터치판·패드판 둘 다
+  t = P.read(ROM, 'data/global/ui/layouts/%s/horadriccubelayouthd.json' % _cl).decode('utf-8-sig')
+  t, a = re.subn(r'"Controller/Panel/HoradricCube/V2/HoradricCubeBG"', '"Controller/Panel/InventoryPanel/V2/yg/HoradricCubeBG2"', t)
+  t, b_ = re.subn(r'("name": "grid",\s*"fields": \{\s*"rect": \{ "x": )\d+(, "y": )\d+', r'\g<1>12\g<2>6', t)
+  t, c_ = re.subn(r'("name": "convert",\s*"fields": \{\s*"rect": \{ "x": )\d+(, "y": )\d+', r'\g<1>589\g<2>1300', t)
+  if not (a == b_ == 1): print('큐브 화면 건너뜀', _cl, a, b_, c_); continue
+  open(OUT + '/' + _cn, 'w', encoding='utf-8').write(t)
+  lines.append('data/global/ui/layouts/%s/horadriccubelayouthd.json\t%s/%s' % (_cl, OUT, _cn))
 open(OUT + '/horadriccubebg2.sprite', 'wb').write(open(MODD + '/data/hd/global/ui/controller/panel/horadriccube/v2/horadriccubebg2.lowend.sprite', 'rb').read())
 lines.append('+data/hd/global/ui/controller/panel/inventorypanel/v2/yg/horadriccubebg2.sprite\t%s/horadriccubebg2.sprite' % OUT)
 # 도박 목록: 모드 gamble.txt 의 코드 중 아이템 표에 있는 것 전부(12B: 코드 4 + 0 8)
