@@ -14,6 +14,9 @@ d = ImageDraw.Draw(im); d.rectangle((0, 274, 510, 721), fill=(0, 0, 0, 0))   # �
 c = 49; x0, y0 = (GRID_X - BX) // 2, (GRID_Y - BY) // 2
 for r in range(8):
     for k in range(10): im.alpha_composite(cell, (x0 + k * c, y0 + r * c))
+# 아래쪽 금화 칸·허리띠 칸 그림은 오른쪽 띠(주머니 아래)로 옮김(패드 모드 하단 설명 줄에 가려서): 원래 자리는 지우고, 잘라낸 그림은 따로 저장(inv_build.py 가 새 그림 파일로)
+im.crop((74, 721, 251, 766)).save(OUT + '.gold.png'); im.crop((254, 721, 510, 779)).save(OUT + '.belt.png')
+ImageDraw.Draw(im).rectangle((60, 716, 520, 789), fill=(0, 0, 0, 0))
 b[40:40 + w * h * 4] = im.tobytes()
 open(OUT, 'wb').write(b)
 im.save(OUT + '.png')
