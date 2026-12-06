@@ -149,13 +149,17 @@ static uint8_t *d2s_read(const char *wd, size_t *n) {   // 工作目录里本角
     char cp[1400]; snprintf(cp, sizeof cp, "%s/%s/%s.d2s", wd, g_pchar, g_pchar); FILE *f = fopen(cp, "rb"); uint8_t *d = NULL; *n = 0; if (!f) return NULL;
     fseek(f, 0, SEEK_END); long L = ftell(f); fseek(f, 0, SEEK_SET); d = L > 0 && L < (16 << 20) ? malloc((size_t)L) : NULL; *n = d ? fread(d, 1, (size_t)L, f) : 0; fclose(f);
     if (!*n) { free(d); d = NULL; } return d; }
-int dm_pages_cur(void) { return atomic_load(&g_pcur_pub); }   // 界面读：当前第几页（0 起） | UI read: the current page number (0-based)
+// 엽굵 모드판: 화살표를 누르면 페이지 번호는 바로 바뀌고(미리 보기), 마지막으로 누른 뒤 0.3초 지나면 그 페이지로 한 번만 실제로 넘김.
+// 실제 넘김은 매번 게임 저장을 기다려서(같은 초에 두 번 못 함) 연달아 넘기면 느렸음 | yg build: the page number changes at once (preview); 0.3 s after the last press one real flip to that page
+static _Atomic int g_pview = -1; static _Atomic int64_t g_pview_t;
+static int64_t pv_ms(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000; }
+int dm_pages_cur(void) { int v = atomic_load(&g_pview); return v >= 0 ? v : atomic_load(&g_pcur_pub); }   // 界面读：当前第几页（0 起；미리 보기 중이면 그 번호） | UI read: the current page number (0-based)
 // 엽굵 모드판: 개인 창고는 20페이지(PGNAV). 저장 칸은 PGN(옛 200페이지 파일도 읽힘); 5페이지 뒤에 물건이 남은 페이지가 있으면 거기까지는 보이게 | yg build: 5 personal pages; pages beyond 5 that still hold items stay reachable
 #define PGNAV 20
 static _Atomic int g_pnav = PGNAV;
 static void pnav_update(void) { int n = PGNAV; for (int pg = PGN - 1; pg >= PGNAV; pg--) if (g_pp[pg].n || pg == g_pcur) { n = pg + 1; break; } atomic_store(&g_pnav, n); }
 int dm_pages_count(void) { return atomic_load(&g_pnav); }
-void dm_pages_request_flip(int dir) { atomic_store(&g_preq, dir < 0 ? -1 : 1); }
+void dm_pages_request_flip(int dir) { int nav = dm_pages_count(), base = dm_pages_cur(); if (nav < 1) return; atomic_store(&g_pview, ((base + (dir < 0 ? -1 : 1)) % nav + nav) % nav); atomic_store(&g_pview_t, pv_ms()); }
 void dm_pages_request_goto(int page) { atomic_store(&g_preq, 1000 + page); }   // 0 起 페이지로 바로(첫/끝 버튼, 번호 입력) | go straight to a 0-based page (first / last buttons, number entry)
 static void ppage_free(ppage *p) { for (int i = 0; i < p->n; i++) free(p->it[i].bits); free(p->it); p->n = 0; p->it = NULL; }
 static void pitem_dup(ppage *p, const pitem *it) { uint8_t *c = malloc(it->len); pitem *m = realloc(p->it, sizeof(pitem) * (size_t)(p->n + 1)); if (m) p->it = m; if (!c || !m) { free(c); return; } memcpy(c, it->bits, it->len); p->it[p->n] = *it; p->it[p->n++].bits = c; }
@@ -335,6 +339,7 @@ void dm_pages_tick(uint64_t G, uint64_t player, uint8_t *b) {   // 服务端拍�
       int more = g_pmore; g_pmore = 0; pthread_mutex_unlock(&g_pmu); if (more && !getenv("DM_TEST_PG_NOSAVE")) { int r = dm_request_save(); LOG("个人仓库：翻页还没证明，再请一次存盘 → %d", r); } }
     pg_sock_test(G, player, b, tq);
     int dir = atomic_exchange(&g_preq, 0);
+    { int v = atomic_load(&g_pview); if (v >= 0 && !dir && !g_ppend && pv_ms() - atomic_load(&g_pview_t) >= 300) { atomic_store(&g_pview, -1); if (v != g_pcur) dir = 1000 + v; } }   // 미리 보기 → 실제 넘김 | preview → real flip
     const char *e = getenv("DM_TEST_PG_GO");   // 测试开关 DM_TEST_PG_GO=<拍>:<方向>[,<拍>:<方向>…]：到拍翻页（+1 下一页 / -1 上一页） | Test switch DM_TEST_PG_GO=<tick>:<direction>[,<tick>:<direction>...]: flip the page at that tick (+1 next page / -1 previous page)
     if (e) { char buf[128]; strlcpy(buf, e, sizeof buf); for (char *sv, *t = strtok_r(buf, ",", &sv); t; t = strtok_r(NULL, ",", &sv)) { int at = 0, dv = 0; if (sscanf(t, "%d:%d", &at, &dv) == 2 && (uint32_t)at == tq) dir = dv; } }
     { const char *ce = getenv("DM_TEST_CLOCK_AT");   // 测试开关 DM_TEST_CLOCK_AT=<拍>:<秒>[,…]：到拍把游戏用户时钟拨若干秒（负数往回拨），验改系统时间不丢不重 | Test switch DM_TEST_CLOCK_AT=<tick>:<seconds>[,...]: at the tick, shift the game's user clock by that many seconds (negative = back), to check that changing the system time neither loses nor duplicates items

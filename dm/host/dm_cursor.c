@@ -1107,6 +1107,11 @@ static int pg_near(uint64_t root, int x, int y, int vh) {   // 这一点在哪�
 // 엽굵 모드판: 개인 창고 화살표를 누르고 있으면 0.4초 뒤부터 0.11초마다 계속 넘김(터치·패드 L/R 둘 다) | hold an arrow: after 0.4 s keep paging every 0.11 s (touch and pad L / R)
 static _Atomic int g_pg_hold_dir; static _Atomic int64_t g_pg_hold_t0, g_pg_hold_last;
 static int64_t pg_now_ms(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000; }
+static int pg_own_arrows(void) { static int v = -1; if (v < 0) v = getenv("DM_YG") != NULL; return v; }   // 엽굵 데이터에는 TouchPgPage 안에 TouchPgL / TouchPgR 가 있음(yg_runepage.py)
+static uint64_t pg_arrow(uint64_t bk, int k) {
+    if (pg_own_arrows()) { uint64_t pw = ui_find(bk, "TouchPgPage", 0), t = pw ? ui_find(pw, k ? "TouchPgR" : "TouchPgL", 0) : 0; if (t) return t; }
+    return ui_find(bk, k ? "TouchStashRight" : "TouchStashLeft", 0);
+}
 static int dm_padmode_current_(void) { int dm_padmode_current(void); return dm_padmode_current(); }
 static void pg_hold_begin(int dir) { int64_t t = pg_now_ms(); atomic_store(&g_pg_hold_t0, t); atomic_store(&g_pg_hold_last, t); atomic_store(&g_pg_hold_dir, dir); }
 static void pg_hold_tick(int held_dir) {   // held_dir: 지금 누르고 있는 방향(0 = 손 뗌) | the direction held right now (0 = released)
@@ -1158,9 +1163,10 @@ static int ui_classify(module_t *m, uint64_t root, int x, int y, char *hit, size
         if (!rw) { dm_runeword_list_close(); snprintf(hit, hn, "符文之语清单外 → 关清单"); return 6; } }
     if (swaptab_hit(root, x, y)) { atomic_store(&g_swaptab_tap, 1); snprintf(hit, hn, "技能树 I / II 页签 → 换武器"); return 6; }   // 吃掉这一下，不发鼠标点击 | Swallow this tap, no mouse click sent
     { uint64_t bk = ui_panel(root, "BankExpansionLayout"), tabs = bk && *(uint8_t *)(bk + 0x50) ? ui_find(bk, "BankTabs", 0) : 0;   // 个人页（页签 0）上的左右箭头 = 翻个人仓库页（dm_pages.c）；共享页照旧交给游戏；第六页「编年史」不用这两个原版箭头（被盖板压着，翻页条是它自己的控件，点按在 dm_vault_ui_tap 里收） | The left / right arrows on the personal page (tab 0) = turn personal stash pages (dm_pages.c); shared pages are left to the game as before; the sixth page 「编年史」(Chronicle) does not use these two original arrows (they are under the cover; the page bar is its own widget, and taps are handled in dm_vault_ui_tap)
-      if (tabs && TAB_SEL(tabs) == 0) for (int k = 0; k < 2; k++) { uint64_t t = ui_find(bk, k ? "TouchStashRight" : "TouchStashLeft", 0);
+      if (tabs && TAB_SEL(tabs) == 0) for (int k = 0; k < 2; k++) { uint64_t t = pg_arrow(bk, k);
           if (t && *(uint8_t *)(t + 0x50) && (((int (*)(uint64_t, uint64_t))*(uint64_t *)(*(uint64_t *)t + 0x48))(t, (uint64_t)(uint32_t)x | ((uint64_t)(uint32_t)y << 32)) & 1)) {
-              void dm_pages_request_flip(int); dm_pages_request_flip(k ? 1 : -1); pg_hold_begin(k ? 1 : -1); snprintf(hit, hn, "个人仓库%s一页", k ? "下" : "上"); return 6; } }
+              void dm_pages_request_flip(int); dm_pages_request_flip(k ? 1 : -1); pg_hold_begin(k ? 1 : -1); snprintf(hit, hn, "个人仓库%s一页", k ? "下" : "上");
+              return pg_own_arrows() ? 0 : 6; } }   // 자기 화살표면 클릭을 게임에 보내 누르는 소리만 나게(메시지는 빈 동작) | own arrows: let the click through for the press sound (no-op message)
       (void)tabs; }   // 엽굵 모드판: 개인 창고 페이지는 공유 탭처럼 좌우 화살표만(「<<」「>>」·번호 입력 뺌)
     return ui_classify0(m, root, x, y, hit, hn);
 }
@@ -2238,7 +2244,7 @@ static void ui_trove_tabs_pump(module_t *m, uint64_t root, uint64_t fr) {
     // 翻页箭头（我们插回的 TouchStashLeft / Right）只有个人页、共享页用得着：珍宝匣和编年史页上挪出屏（原先一直画着，落在珍宝匣底带的石面上）
     // The paging arrows (TouchStashLeft / Right, which we put back) are only needed on the personal and shared tabs: on the Trove and Chronicle tabs they are moved off screen (they used to be drawn always, landing on the stone face of the Trove bottom band)
     for (int k = 0; k < 2; k++) { uint64_t t = ui_find(bk, k ? "TouchStashRight" : "TouchStashLeft", 0); static int32_t ox[2] = { INT32_MIN, INT32_MIN }; if (!t) continue;
-        int32_t x = *(int32_t *)(t + 0x70); if (x < 50000) ox[k] = x; if (ox[k] != INT32_MIN) ui_move_ours(t, sel >= 2 ? 99999 : ox[k]); }
+        int32_t x = *(int32_t *)(t + 0x70); if (x < 50000) ox[k] = x; if (ox[k] != INT32_MIN) ui_move_ours(t, sel >= 2 || (sel == 0 && pg_own_arrows()) ? 99999 : ox[k]); }   // 엽굵 모드판: 개인 탭은 자기 화살표(TouchPgL/R, 누르는 소리 있음)
     if (sel == 3 || (sel == 4 && !getenv("DM_YG"))) { int to = last >= 4 ? 2 : (getenv("DM_YG") ? 4 : 5); ((void (*)(uint64_t, int, int))(m->base + 0xad9b80))(tabs, to, 0); LOG("珍宝匣页签：落在第 %d 个（空页，上一个是第 %d 个）→ 改选第 %d 个，现为 %d", sel, last, to, TAB_SEL(tabs)); last = TAB_SEL(tabs); }
     else last = sel;
 }
@@ -2946,7 +2952,7 @@ void dm_ui_mouse_pump(void) {   // 游戏取手柄处调（hle_hid fill，主线
             if (ph && vh > 0 && !atomic_load(&g_fe_confirm_open) && y > BLISS_Y0 * vh / 2160 && y < BLISS_Y1 * vh / 2160) { x = vw / 2 + (-1551 + 35) * vh / 2160; y = (1330 + 33) * vh / 2160; } } }   // 这一行里点哪都算点勾选框（悬停那几拍也要挪：控件没被悬停过不收点击） | a tap anywhere in this row counts as tapping the checkbox (the hover ticks must be moved too: a widget that has never been hovered does not accept clicks)
     if (ph == 1 && atomic_load(&g_pg_hold_dir)) {   // 개인 창고 화살표 꾹 누르기 → 계속 넘김 | holding a personal stash arrow keeps paging
         uint64_t bk = ui_panel(root, "BankExpansionLayout"), tabs = bk && *(uint8_t *)(bk + 0x50) ? ui_find(bk, "BankTabs", 0) : 0; int hd = 0;
-        if (tabs && TAB_SEL(tabs) == 0) for (int k = 0; k < 2; k++) { uint64_t t = ui_find(bk, k ? "TouchStashRight" : "TouchStashLeft", 0);
+        if (tabs && TAB_SEL(tabs) == 0) for (int k = 0; k < 2; k++) { uint64_t t = pg_arrow(bk, k);
             if (t && *(uint8_t *)(t + 0x50) && (((int (*)(uint64_t, uint64_t))*(uint64_t *)(*(uint64_t *)t + 0x48))(t, (uint64_t)(uint32_t)x | ((uint64_t)(uint32_t)y << 32)) & 1)) hd = k ? 1 : -1; }
         pg_hold_tick(hd); }
     static uint64_t h_mv, h_dn, h_up; if (!h_mv) { h_mv = ui_hash("MouseMove"); h_dn = ui_hash("LeftMouseButtonDown"); h_up = ui_hash("LeftMouseButtonUp"); }
