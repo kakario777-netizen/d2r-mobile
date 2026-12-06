@@ -49,15 +49,11 @@ arm = {c['name']: c['fields']['rect'] for c in L['children'] if c['name'] in ('b
 # 원본 터치 레이아웃(xtouch)을 뼈대로, 같은 이름 위젯의 위치(rect)만 엽굵 값으로, 배경 그림·격자 줄 수만 바꿈
 # 격자: 10×8 하나, 칸 원래 크기. 배경은 invbg_charm.py 가 10×8 로 다시 그림
 GRIDF = {'rect': {'x': 194, 'y': 586}, 'cellCount': {'x': 10, 'y': 8}}
-# 금화·허리띠를 격자 오른쪽 띠(주머니 아래)로: 패드 모드 하단 버튼 설명 줄이 원래 자리(맨 아래)를 가림. 터치 모드도 같이(0touch 는 xtouch 를 이어받음)
-# 원래 금화 칸 그림 왼쪽 위(322,1478) 기준 금화 버튼 +14,+28 / 금액 +73,+32, 허리띠 칸 그림(682,1478) 기준 허리띠 +3,+7. 허리띠는 칸이 4개라 오른쪽 띠(약 400)에 맞게 0.8배
-GX, GY, BX, BY, BS = 1182, 915, 1178, 1030, 0.8
-MOVE = {'gold_button': {'rect': {'x': GX + 14, 'y': GY + 28}}, 'gold_amount': {'rect': {'x': GX + 73, 'y': GY + 32}},
-        'Belt': {'rect': {'x': BX + round(3 * BS), 'y': BY + round(7 * BS)}, 'scale': BS}}
-FRAMES = [{'type': 'ImageWidget', 'name': 'yg_gold_frame', 'fields': {'rect': {'x': GX, 'y': GY}, 'filename': 'Controller/Panel/InventoryPanel/V2/yg/InvGold'}},
-          {'type': 'ImageWidget', 'name': 'yg_belt_frame', 'fields': {'rect': {'x': BX, 'y': BY}, 'filename': 'Controller/Panel/InventoryPanel/V2/yg/InvBelt'}}]
-def _frames(ch):   # 배경 바로 뒤에 칸 그림(금화·허리띠 위젯보다 먼저 = 아래에 그려짐)
-    i = next((k for k, c in enumerate(ch) if c.get('name') == 'background'), 0); ch[i + 1:i + 1] = [json.loads(json.dumps(x)) for x in FRAMES]
+# 금화·허리띠(와 배경의 칸 그림, invbg_charm.py)를 108 위로: 패드 모드 하단 버튼 설명 줄이 원래 자리를 가림. 터치 모드도 같이(0touch 는 xtouch 를 이어받음)
+# (오른쪽 주머니 아래로 옮기기는 허리띠 4칸이 그 띠 폭보다 넓고, 줄이면 칸 간격은 안 줄어 물약이 칸과 어긋나서 안 씀 — 데이터 49 실측)
+MOVE_DY = -108
+MOVE = {'gold_button': {'rect': {'x': 336, 'y': 1506 + MOVE_DY}}, 'gold_amount': {'rect': {'x': 395, 'y': 1510 + MOVE_DY}}, 'Belt': {'rect': {'x': 685, 'y': 1485 + MOVE_DY}}}
+def _frames(ch): pass
 def _loose(t):
     t = re.sub(r'//[^\n]*', '', t); t = re.sub(r',(\s*[}\]])', r'\1', t); return json.loads(t)
 V = _loose(P.read(ROM, 'data/global/ui/layouts/xtouch_lay/playerinventoryexpansionlayouthd.json').decode('utf-8-sig'))
@@ -86,16 +82,6 @@ lines.append('data/global/ui/layouts/controller/playerinventoryexpansionlayouthd
 src = MODD + '/data/hd/global/ui/controller/panel/inventorypanel/v2/inventorybg2.lowend.sprite'
 import subprocess; subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'invbg_charm.py'), src, OUT + '/inventorybg2.sprite'], check=True)
 lines.append('+data/hd/global/ui/controller/panel/inventorypanel/v2/yg/inventorybg2.sprite\t%s/inventorybg2.sprite' % OUT)
-# 금화·허리띠 칸 그림(배경에서 잘라낸 것)을 새 그림 파일로(DXT5, 원본 컨트롤러 그림 머리 빌림; 1픽셀 = 레이아웃 2단위)
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'dm', 'ios', 'tools'))
-_av = sys.argv; sys.argv = sys.argv[:1]; import gen_widestash_art as _G; sys.argv = _av
-from PIL import Image as _Im
-_L = _G.lib(); _hb = _G.orig(ROM, 'stash/v2/stashpanelbg')
-for _nm, _sc in (('gold', 1.0), ('belt', BS)):
-    _im = _Im.open(OUT + '/inventorybg2.sprite.%s.png' % _nm).convert('RGBA')
-    if _sc != 1.0: _im = _im.resize((round(_im.width * _sc), round(_im.height * _sc)), _Im.LANCZOS)
-    open(OUT + '/inv%s.sprite' % _nm, 'wb').write(_G.pack(_L, _hb, _G.bc3(_im), _im.width, _im.height, _im.width))
-    lines.append('+data/hd/global/ui/controller/panel/inventorypanel/v2/yg/inv%s.sprite\t%s/inv%s.sprite' % (_nm, OUT, _nm))
 t = P.read(ROM, 'data/global/ui/layouts/0touch_console_switch_lay/playerinventoryexpansionlayouthd.json').decode('utf-8-sig')
 for w, key in (('weaponswap_right_arm', 'background_right_arm'), ('weaponswap_left_arm', 'background_left_arm')):
     a = arm[key]
