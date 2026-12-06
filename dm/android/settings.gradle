@@ -1,10 +1,10 @@
 pluginManagement {
-    repositories { google(); mavenCentral(); gradlePluginPortal() }
+    repositories { google(); maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }; mavenCentral(); gradlePluginPortal() }   // 구글의 Maven Central 거울 먼저(빌드 서버에서 Maven Central 이 429 로 막힐 때 대비)
     plugins { id 'com.android.application' version '9.4.1' }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral() }
+    repositories { google(); maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }; mavenCentral() }
 }
 rootProject.name = 'd2r-mobile-android'
 include ':app'
