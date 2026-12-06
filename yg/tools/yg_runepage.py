@@ -62,6 +62,10 @@ def pgarrows(text, rel):   # 터치판: 개인 탭 전용 화살표(누르는 �
     i = text.index('"name": "TouchPgPage"'); k = text.index('"truncateWithEllipsis": true}}', i) + len('"truncateWithEllipsis": true}}')
     add = ''.join(', {"type": "ButtonWidget", "name": "TouchPg%s", "fields": {"rect": {"x": %d, "y": 1159, "width": 64, "height": 64}, "filename": "PANEL\\\\Stash\\\\Stash_%sArrow", "normalFrame": 0, "pressedFrame": 2, "hoveredFrame": 1, "disabledFrame": 3, "onClickMessage": "PanelManager:ClosePanel:TouchPgNoop"}}' % a for a in (('L', 611, 'Left'), ('R', 997, 'Right')))
     return text[:k] + add + text[k:]
+# 개인 창고 페이지 글자: 공유 탭 CurrentSharedStashText 와 같은 자리(586+91, 1146+13, 326×64)·색·그림자
+PGTXT_OLD = '"name": "TouchPgPage_Text", "fields": {"rect": {"x": 675, "y": 1159, "width": 322, "height": 64}, "text": "", "style": {"fontColor": "$FontColorGoldYellow", "pointSize": "$MediumFontSize", "alignment": {"h": "center", "v": "center"}}, "truncateWithEllipsis": true}}'
+PGTXT_NEW = '"name": "TouchPgPage_Text", "fields": {"rect": {"x": 677, "y": 1159, "width": 326, "height": 64}, "text": "", "style": {"fontColor": "$PanelTitleColor", "pointSize": "$MediumFontSize", "alignment": {"h": "center", "v": "center"}, "spacing": "$MinimumSpacing", "dropShadow": "$DefaultDropShadow"}, "truncateWithEllipsis": true}}'
+def pgtext(text): return text.replace(PGTXT_OLD, PGTXT_NEW)
 def padlr(text, rel):
     if '/controller/' not in rel or 'TouchPgPadL' in text: return text
     i = text.index('"name": "TouchPgPage"'); k = text.index('"truncateWithEllipsis": true}}', i) + len('"truncateWithEllipsis": true}}')
@@ -69,6 +73,6 @@ def padlr(text, rel):
     return text[:k] + add + text[k:]
 os.makedirs(OUT, exist_ok=True); art()
 for rel in ('data/global/ui/layouts/xtouch_lay/bankexpansionlayouthd.json', 'data/global/ui/layouts/controller/bankexpansionlayouthd.json'):
-    t = casc_path.read(ROMFS2, rel).decode('utf-8-sig'); nt = pgarrows(padlr(layout(t), rel), rel)   # 「<<」「>>」 버튼은 뺌(불편); 패드판엔 개인 페이지 번호 양옆 L/R 표시
+    t = casc_path.read(ROMFS2, rel).decode('utf-8-sig'); nt = pgtext(pgarrows(padlr(layout(t), rel), rel))   # 「<<」「>>」 버튼은 뺌(불편); 패드판엔 개인 페이지 번호 양옆 L/R 표시
     open(os.path.join(OUT, rel.replace('/', '__')), 'w', encoding='utf-8').write(nt)
 print('칸', len(slots()), '그림·배치 완료')

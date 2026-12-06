@@ -2321,8 +2321,9 @@ static void ui_mercpg_pump(module_t *m, uint64_t root, uint64_t fr) {
 // Personal stash page number (personal stash pages 2–5, dm_pages.c): written in our own text widget TouchPgPage_Text (layout wide_stash.py); the text is written the way the original game writes the shared-page page number:
 // the original game writes the shared-page page number (0x397098–0x39714c inside 0x3963e4) = format string 0x7f5630({"SharedStashPage", 15}) → 0x399130(buffer, format, page index, page count) → 0x136e5c(text widget +0x88, buffer, length) → 0xadc434(text widget) re-layout;
 // it used to borrow the original game's shared-page block (SharedStashTabContainer), force it visible and change its text - a violation of "our features do not change the state of the original game's widgets"; changed
-static void pages_text(uint8_t *b, uint64_t tb, int page, int total) {   // 엽굵 모드판: 「1/20」처럼 숫자만(원래 「페이지 N/M」 글자는 칸에서 잘림)
-    char buf[64]; snprintf(buf, sizeof buf, "%d/%d", page, total);
+static void pages_text(uint8_t *b, uint64_t tb, int page, int total) {   // 엽굵 모드판: 공유 탭과 똑같이 원래 「페이지 N/M」 글자(칸·글꼴도 공유 탭과 같은 자리, yg_runepage.py)
+    struct { const char *s; uint64_t n; } key = { "SharedStashPage", 15 }; uint64_t fmt = ((uint64_t (*)(void *))(b + 0x7f5630))(&key);
+    char buf[256]; memset(buf, 0, sizeof buf); ((void (*)(void *, uint64_t, int64_t, int64_t))(b + 0x399130))(buf, fmt, page, total);
     ((void (*)(uint64_t, const char *, uint64_t))(b + 0x136e5c))(tb + 0x88, buf, strlen(buf)); ((void (*)(uint64_t))(b + 0xadc434))(tb);
 }
 // 엽굵 모드판: 페이지 번호 입력(안드로이드 숫자 입력 창; 막히는 호출이라 따로 스레드에서) | yg build: page number entry (Android numeric dialog; blocking call, so on its own thread)

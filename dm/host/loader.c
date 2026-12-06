@@ -368,6 +368,29 @@ static const struct mach_header_64 *image_mh(void) {
 #define IMAGE_MH image_mh()
 #else
 #define IMAGE_MH (&_mh_execute_header)
+// 엽굵 모드판: 공유 창고 페이지 수 = 3 + 0x1d2ce0() + … 의 "+3" 을 모두 "+18" 로(5 → 20페이지). 페이지 수를 쓰는 곳은 이 8 곳뿐
+// (목록 만들기·불러올 때 빈 페이지 채우기·번호 표시·공유 골드 한도). 고급 창고(보물함)는 종류 표시(+0xa==1)로 걸러져 영향 없음.
+// yg build: shared stash page count "+3" → "+18" at every use (5 → 20 pages); the advanced stash is filtered by its type flag, not by count
+static const struct { uint32_t off, orig, val; } RT_WORD[] = {
+    {0x394ec0, 0x11000d00, 0x11004900},
+    {0x3988f0, 0x11000d08, 0x11004908},
+    {0x3996ec, 0x11000d08, 0x11004908},
+    {0x55ed88, 0x31000d19, 0x31004919},
+    {0x55ee6c, 0x11000d08, 0x11004908},
+    {0x6fdf60, 0x11000d29, 0x11004929},
+    {0x6fdf8c, 0x11000d1c, 0x1100491c},
+    {0xc55a44, 0x11000d08, 0x11004908},
+};
+static void rt_words(module_t *m) {
+    if (strcmp(m->name, "main") || !getenv("DM_YG")) return;
+    int n = 0;
+    for (unsigned i = 0; i < sizeof RT_WORD / sizeof *RT_WORD; i++) {
+        uint32_t *w = (uint32_t *)(m->base + RT_WORD[i].off);
+        if (RT_WORD[i].off + 4 > m->text_end || *w != RT_WORD[i].orig) { LOG("main: 공유 창고 페이지 수 자리 %#x 건너뜀", RT_WORD[i].off); continue; }
+        *w = RT_WORD[i].val; __builtin___clear_cache((char *)w, (char *)(w + 1)); n++;
+    }
+    LOG("main: 공유 창고 20페이지 (%d/8 곳)", n);
+}
 #endif
 static void map_image(module_t *m, const char *dir) {
     (void)dir;
@@ -450,7 +473,7 @@ static void map_image(module_t *m, const char *dir) {
     if (m->base == MAP_FAILED) die("%s mmap", m->name);
     memcpy(m->base, raw, sz); free(raw); install_key_page(m);
 #ifdef __ANDROID__
-    (void)rt_at; (void)rt_cuts;   // 인벤토리 10×8 하나로 바뀌어 실행 중 剪口는 쓰지 않음(필요하면 다시 켬)
+    (void)rt_at; (void)rt_cuts; rt_words(m);   // 인벤토리 10×8 하나로 바뀌어 실행 중 剪口는 쓰지 않음(필요하면 다시 켬)
 #endif
     uint64_t rx = (m->text_end + 0x3FFF) & ~0x3FFFull;
     if (mprotect(m->base, rx, PROT_READ | PROT_EXEC)) die("%s mprotect text", m->name);

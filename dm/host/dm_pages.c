@@ -154,8 +154,8 @@ static uint8_t *d2s_read(const char *wd, size_t *n) {   // 工作目录里本角
 static _Atomic int g_pview = -1; static _Atomic int64_t g_pview_t;
 static int64_t pv_ms(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000; }
 int dm_pages_cur(void) { int v = atomic_load(&g_pview); return v >= 0 ? v : atomic_load(&g_pcur_pub); }   // 界面读：当前第几页（0 起；미리 보기 중이면 그 번호） | UI read: the current page number (0-based)
-// 엽굵 모드판: 개인 창고는 20페이지(PGNAV). 저장 칸은 PGN(옛 200페이지 파일도 읽힘); 5페이지 뒤에 물건이 남은 페이지가 있으면 거기까지는 보이게 | yg build: 5 personal pages; pages beyond 5 that still hold items stay reachable
-#define PGNAV 20
+// 엽굵 모드판: 개인 창고는 10페이지(PGNAV). 저장 칸은 PGN(옛 200페이지 파일도 읽힘); 5페이지 뒤에 물건이 남은 페이지가 있으면 거기까지는 보이게 | yg build: 5 personal pages; pages beyond 5 that still hold items stay reachable
+#define PGNAV 10
 static _Atomic int g_pnav = PGNAV;
 static void pnav_update(void) { int n = PGNAV; for (int pg = PGN - 1; pg >= PGNAV; pg--) if (g_pp[pg].n || pg == g_pcur) { n = pg + 1; break; } atomic_store(&g_pnav, n); }
 int dm_pages_count(void) { return atomic_load(&g_pnav); }
