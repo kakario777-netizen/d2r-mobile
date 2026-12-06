@@ -50,6 +50,7 @@ final class YgUpdateButton extends View {
     void setVersion(String app, String data) { ver = "앱 " + app + "  ·  데이터 " + data; invalidate(); }
 
     void start() { removeCallbacks(poll); post(poll); }
+    void showAlways() { removeCallbacks(poll); setVisibility(VISIBLE); }   // 모드 선택 화면용: 게임 라이브러리를 부르지 않고 항상 보임
     void stop() { removeCallbacks(poll); }
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {

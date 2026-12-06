@@ -412,6 +412,14 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
         android.widget.LinearLayout.LayoutParams qlp = new android.widget.LinearLayout.LayoutParams((int) (220 * d), (int) (40 * d)); qlp.topMargin = (int) (14 * d);
         col.addView(qb[0], qlp);
         root.addView(col, new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER));
+        {   // 업데이트 버튼: 이 화면 오른쪽 아래에만
+            FrameLayout.LayoutParams ulp = new FrameLayout.LayoutParams((int) (220 * d), (int) (62 * d), android.view.Gravity.BOTTOM | android.view.Gravity.END);
+            ulp.rightMargin = (int) (28 * d); ulp.bottomMargin = (int) (16 * d);
+            YgUpdateButton ub = new YgUpdateButton(this); root.addView(ub, ulp);
+            String dataVer = "없음";
+            try { for (String l : new String(java.nio.file.Files.readAllBytes(new File(getFilesDir(), "dm/pack_info.txt").toPath()), "UTF-8").split("\n"))
+                    if (l.startsWith("YG=")) dataVer = l.substring(3).trim(); } catch (Exception ignored) { }
+            ub.setVersion(getString(R.string.ygBuild), dataVer); ub.showAlways(); }
         setContentView(root);
     }
     private void startYgMode(int which, android.content.SharedPreferences pref) {
@@ -531,17 +539,7 @@ public class DmActivity extends Activity implements SurfaceHolder.Callback, Disp
             camButtons = new CamButtons(this); gameFrame.addView(camButtons, new FrameLayout.LayoutParams(-1, -1)); }
         if (camButtons != null) camButtons.start();
         if (camThreats != null) camThreats.start();
-        if (ygUpdate == null) {
-            float d = getResources().getDisplayMetrics().density;
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((int) (220 * d), (int) (62 * d), android.view.Gravity.TOP | android.view.Gravity.START);
-            lp.leftMargin = (int) (28 * d); lp.topMargin = (int) (16 * d);
-            ygUpdate = new YgUpdateButton(this); gameFrame.addView(ygUpdate, lp);
-            String dataVer = "없음";
-            try { for (String l : new String(java.nio.file.Files.readAllBytes(new File(getFilesDir(), "dm/pack_info.txt").toPath()), "UTF-8").split("\n"))
-                    if (l.startsWith("YG=")) dataVer = l.substring(3).trim(); } catch (Exception ignored) { }
-            ygUpdate.setVersion(getString(R.string.ygBuild), dataVer + " (" + YG_MODES[Math.max(0, ygMode)] + ")");
-            }
-        ygUpdate.start();
+        // 업데이트 버튼은 모드 선택 화면 오른쪽 아래에만(askYgMode). 게임 화면에는 안 띄움
         nativeFocus(3);
     }
 
