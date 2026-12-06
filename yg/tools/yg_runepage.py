@@ -56,8 +56,14 @@ def pgbuttons(text):
                 ', {"type": "ButtonWidget", "name": "%s", "fields": {"rect": {"x": %d, "y": 1159, "width": 64, "height": 64}, "filename": "%s", "normalFrame": 0, "pressedFrame": 2, "hoveredFrame": 1, "disabledFrame": 3}}') % (nm, ix, f, nm, bx, f)
     add = arrow('TouchPgFirst', 'Left', 523, 543) + arrow('TouchPgLast', 'Right', 1085, 1065)
     return text[:j + 2] + add + text[j + 2:]
+# 패드판(controller) 개인 창고 페이지 번호 양옆에 L / R 버튼 그림(공유 탭 StashNavigation 과 같은 ButtonLegendWidget). 터치판은 화살표 버튼이 따로 있음
+def padlr(text, rel):
+    if '/controller/' not in rel or 'TouchPgPadL' in text: return text
+    i = text.index('"name": "TouchPgPage"'); k = text.index('"truncateWithEllipsis": true}}', i) + len('"truncateWithEllipsis": true}}')
+    add = ''.join(', {"type": "ButtonLegendWidget", "name": "TouchPgPad%s", "fields": {"rect": {"x": %d, "y": 1159, "width": 64, "height": 64}, "presets": [{"action": "%s"}]}}' % a for a in (('L', 611, 'cycleLeft'), ('R', 997, 'cycleRight')))
+    return text[:k] + add + text[k:]
 os.makedirs(OUT, exist_ok=True); art()
 for rel in ('data/global/ui/layouts/xtouch_lay/bankexpansionlayouthd.json', 'data/global/ui/layouts/controller/bankexpansionlayouthd.json'):
-    t = casc_path.read(ROMFS2, rel).decode('utf-8-sig'); nt = layout(t)   # 「<<」「>>」 버튼은 뺌(불편)
+    t = casc_path.read(ROMFS2, rel).decode('utf-8-sig'); nt = padlr(layout(t), rel)   # 「<<」「>>」 버튼은 뺌(불편); 패드판엔 개인 페이지 번호 양옆 L/R 표시
     open(os.path.join(OUT, rel.replace('/', '__')), 'w', encoding='utf-8').write(nt)
 print('칸', len(slots()), '그림·배치 완료')

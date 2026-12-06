@@ -233,7 +233,7 @@ static int pages_save(const char *wd) {   // 写进工作目录（临时文件�
 }
 static void pages_flip(uint8_t *b, uint64_t G, uint64_t player, int dir) {
     if (g_ppend) { LOG("个人仓库：上一次翻页还没落盘，这次不翻"); return; }
-    int nav = dm_pages_count(), tgt = dir >= 1000 ? dir - 1000 : g_pcur + dir; if (tgt >= nav) tgt = nav - 1; if (tgt < 0 || tgt == g_pcur) return;   // 不回绕（同原版共享页） | No wrap-around (same as the original game's shared pages)
+    int nav = dm_pages_count(), tgt = dir >= 1000 ? dir - 1000 : (g_pcur + dir + nav) % nav; if (tgt >= nav) tgt = nav - 1; if (tgt < 0 || tgt == g_pcur) return;   // 엽굵 모드판: 1 ↔ 20 돌아감   // 不回绕（同原版共享页） | No wrap-around (same as the original game's shared pages)
     uint64_t t0 = pf_now(); pend_clear();
     uint64_t inv = *(uint64_t *)(player + 0x90), it = inv && *(uint32_t *)inv == 0x01020304 ? *(uint64_t *)(inv + 0x10) : 0, list[256]; int n = 0;
     for (int k = 0; it && k < 2048 && n < 256; k++) { uint64_t d = *(uint64_t *)(it + 0x10); if (!d) break; if (*(uint32_t *)(it + 0xc) == 0 && *(uint8_t *)(d + 0x55) == 4) list[n++] = it; it = *(uint64_t *)(d + 0xb0); }
