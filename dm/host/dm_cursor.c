@@ -1103,7 +1103,6 @@ static int pg_near(uint64_t root, int x, int y, int vh) {   // 这一点在哪�
             if (((int (*)(uint64_t, uint64_t))fn)(t, (uint64_t)(uint32_t)xx | ((uint64_t)(uint32_t)yy << 32)) & 1) return k ? 1 : -1; } }
     return 0;
 }
-static void pages_ask_number(void);
 static int ui_classify(module_t *m, uint64_t root, int x, int y, char *hit, size_t hn) {   // 1 物品区 / 2 页签 / 0 面板内其它控件 / 3 面板外 / 9 模态框外 | 1 item area / 2 tab / 0 other widget inside the panel / 3 outside the panel / 9 outside a modal
     if (g_cls_out) { g_cls_out = 0; const char *on = "";
         if (modal_top(m, root, &on)) { snprintf(hit, hn, "模态框外 %s", on); g_modal_name = on; return 9; }
@@ -1151,16 +1150,7 @@ static int ui_classify(module_t *m, uint64_t root, int x, int y, char *hit, size
       if (tabs && TAB_SEL(tabs) == 0) for (int k = 0; k < 2; k++) { uint64_t t = ui_find(bk, k ? "TouchStashRight" : "TouchStashLeft", 0);
           if (t && *(uint8_t *)(t + 0x50) && (((int (*)(uint64_t, uint64_t))*(uint64_t *)(*(uint64_t *)t + 0x48))(t, (uint64_t)(uint32_t)x | ((uint64_t)(uint32_t)y << 32)) & 1)) {
               void dm_pages_request_flip(int); dm_pages_request_flip(k ? 1 : -1); snprintf(hit, hn, "个人仓库%s一页", k ? "下" : "上"); return 6; } }
-      if (tabs && TAB_SEL(tabs) == 0) { uint64_t pgw = ui_find(bk, "TouchPgPage", 0);   // 바깥 틀은 패널 전체라 안쪽 칸만 | the outer frame is the whole panel, so only the inner widgets
-          // 엽굵 모드판: 「<<」 첫 페이지 / 「>>」 끝 페이지 / 페이지 번호를 누르면 번호 입력 창 | yg build: << first page / >> last page / tap the page number to type a page
-          static const char *const NM[3] = {"TouchPgFirst", "TouchPgLast", "TouchPgPage_Text"};
-          for (int k = 0; pgw && k < 3; k++) { uint64_t t = ui_find(pgw, NM[k], 0);
-              if (!(t && *(uint8_t *)(t + 0x50) && (((int (*)(uint64_t, uint64_t))*(uint64_t *)(*(uint64_t *)t + 0x48))(t, (uint64_t)(uint32_t)x | ((uint64_t)(uint32_t)y << 32)) & 1))) continue;
-              void dm_pages_request_goto(int); int dm_pages_count(void);
-              if (k == 0) { dm_pages_request_goto(0); snprintf(hit, hn, "个人仓库第一页"); }
-              else if (k == 1) { dm_pages_request_goto(dm_pages_count() - 1); snprintf(hit, hn, "个人仓库最后一页"); }
-              else { pages_ask_number(); snprintf(hit, hn, "个人仓库输入页码"); }
-              return 6; } } }
+      (void)tabs; }   // 엽굵 모드판: 개인 창고 페이지는 공유 탭처럼 좌우 화살표만(「<<」「>>」·번호 입력 뺌)
     return ui_classify0(m, root, x, y, hit, hn);
 }
 static int ui_classify0(module_t *m, uint64_t root, int x, int y, char *hit, size_t hn) {
@@ -2314,10 +2304,9 @@ static void ui_mercpg_pump(module_t *m, uint64_t root, uint64_t fr) {
 // Personal stash page number (personal stash pages 2–5, dm_pages.c): written in our own text widget TouchPgPage_Text (layout wide_stash.py); the text is written the way the original game writes the shared-page page number:
 // the original game writes the shared-page page number (0x397098–0x39714c inside 0x3963e4) = format string 0x7f5630({"SharedStashPage", 15}) → 0x399130(buffer, format, page index, page count) → 0x136e5c(text widget +0x88, buffer, length) → 0xadc434(text widget) re-layout;
 // it used to borrow the original game's shared-page block (SharedStashTabContainer), force it visible and change its text - a violation of "our features do not change the state of the original game's widgets"; changed
-static void pages_text(uint8_t *b, uint64_t tb, int page, int total) {
-    struct { const char *s; uint64_t n; } key = { "SharedStashPage", 15 }; uint64_t fmt = ((uint64_t (*)(void *))(b + 0x7f5630))(&key);
-    char buf[256]; memset(buf, 0, sizeof buf); ((void (*)(void *, uint64_t, int64_t, int64_t))(b + 0x399130))(buf, fmt, page, total);
-    ((void (*)(uint64_t, const char *, uint64_t))(b + 0x136e5c))(tb + 0x88, buf, buf[0] ? strlen(buf) : 0); ((void (*)(uint64_t))(b + 0xadc434))(tb);
+static void pages_text(uint8_t *b, uint64_t tb, int page, int total) {   // 엽굵 모드판: 「1/20」처럼 숫자만(원래 「페이지 N/M」 글자는 칸에서 잘림)
+    char buf[64]; snprintf(buf, sizeof buf, "%d/%d", page, total);
+    ((void (*)(uint64_t, const char *, uint64_t))(b + 0x136e5c))(tb + 0x88, buf, strlen(buf)); ((void (*)(uint64_t))(b + 0xadc434))(tb);
 }
 // 엽굵 모드판: 페이지 번호 입력(안드로이드 숫자 입력 창; 막히는 호출이라 따로 스레드에서) | yg build: page number entry (Android numeric dialog; blocking call, so on its own thread)
 __attribute__((weak)) int front_android_text_input(const char *title, const char *sub, const char *guide, const char *initial, int max_chars, char *out, int out_cap);
@@ -2331,7 +2320,7 @@ static void *pages_ask_thread(void *arg) {
     int v = ok ? atoi(out) : 0; if (v >= 1 && v <= n) { dm_pages_request_goto(v - 1); LOG("个人仓库：输入页码 %d", v); }
     atomic_store(&g_pgask, 0); return NULL;
 }
-static void pages_ask_number(void) {
+__attribute__((unused)) static void pages_ask_number(void) {
     if (!front_android_text_input || atomic_exchange(&g_pgask, 1)) return;
     pthread_t th; if (pthread_create(&th, NULL, pages_ask_thread, NULL)) atomic_store(&g_pgask, 0); else pthread_detach(th);
 }

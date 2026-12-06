@@ -58,6 +58,6 @@ def pgbuttons(text):
     return text[:j + 2] + add + text[j + 2:]
 os.makedirs(OUT, exist_ok=True); art()
 for rel in ('data/global/ui/layouts/xtouch_lay/bankexpansionlayouthd.json', 'data/global/ui/layouts/controller/bankexpansionlayouthd.json'):
-    t = casc_path.read(ROMFS2, rel).decode('utf-8-sig'); nt = pgbuttons(layout(t))
+    t = casc_path.read(ROMFS2, rel).decode('utf-8-sig'); nt = layout(t)   # 「<<」「>>」 버튼은 뺌(불편)
     open(os.path.join(OUT, rel.replace('/', '__')), 'w', encoding='utf-8').write(nt)
 print('칸', len(slots()), '그림·배치 완료')
